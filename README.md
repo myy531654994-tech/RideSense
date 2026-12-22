@@ -1,7 +1,7 @@
 # 驭见（RideSense）— 电动自行车全场景安全智能监测系统（极简 7 天 6 人并行版）
 
 > **核心策略**：零改 YOLO 底层源码 + 100% 现成 YOLO 格式公开数据集 + Mock 占位解耦 + Gradio 纯前端 HTTP 调用 Flask（单份显存加载）。  
-> **算力环境**：百度飞桨 AI Studio **Tesla V100（16GB / 32GB，Volta 架构 `sm_70`）**
+> **算力环境**：本地 NVIDIA GPU（有独显优先）或百度飞桨 AI Studio **Tesla V100（16GB / 32GB，Volta 架构 `sm_70`）**
 
 ---
 
@@ -81,16 +81,48 @@ ridesense/                          # 仓库根目录
 
 ## 三、快速开始
 
+### 3.1 克隆仓库
+
 ```bash
 git clone https://gitee.com/my531654994/ridesense.git
 cd ridesense
+```
+
+### 3.2 安装环境（二选一）
+
+**环境 A：百度飞桨 AI Studio（Tesla V100，务必选择 PyTorch GPU 镜像）**
+
+```bash
+# 镜像已预装 CUDA 版 torch，直接安装其余依赖即可
 pip install -r requirements.txt
 
 # 跑 YOLO12s 时必须设置（Tesla V100 Volta sm_70 不支持 FlashAttention-2，回退 SDPA）
-# Linux/AI Studio:
 export TORCH_BACKENDS_CUDA_ENABLE_FLASH_SDP=0
 export ULTRALYTICS_FLASH_ATTN=0
+```
 
+**环境 B：本地有 NVIDIA GPU（Windows / Linux）**
+
+```bash
+# 1. 先按本机 nvidia-smi 支持的 CUDA 版本安装 GPU 版 PyTorch（如 cu121 / cu124）
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+
+# 2. 再安装其余依赖（避免自动拉成 CPU 版 torch）
+pip install -r requirements.txt
+
+# 3. 校验 GPU 可用（必须输出 True 与显卡型号）
+python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU')"
+```
+
+> **本地跑参 & 实验规范提示**
+> - **显存适配**：6GB~8GB 显存（如 RTX 3060/4060 笔记本）可调小 `batch`（`640` 用 `8~16`，`960` 用 `4~8`），或直接使用 `batch=-1` 让 Ultralytics 自动适配。
+> - **Windows 多进程**：如遇 DataLoader 多进程报错，将训练命令中的 `workers=4` 改为 `workers=0` 或 `2`。
+> - **非 NVIDIA 显卡**：Mac（M 系列）/ AMD 独显 / 核显设备建议直接使用飞桨 V100。
+> - **对照与测速口径**：每组对照实验（`A1/A2`、`B1/B2`、`C1/C2/C3`、`N1/N2`）须在同一张显卡上完成；成员 5 的 5 代 YOLO 横评与全组 FPS 测速须统一在同一块 GPU 上评测，并在实验表/PPT 中注明实测硬件型号。
+
+### 3.3 启动服务
+
+```bash
 # 终端 1：启动 Flask 推理服务 (默认端口 5000)
 # 注：Day 1~3 默认 USE_MOCK_WEIGHTS = True（使用 yolo26n.pt 占位跑通接口），
 #     Day 4 收齐全组权重后在 members/m6_deploy/server.py 中改为 False。
