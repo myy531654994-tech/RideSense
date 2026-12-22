@@ -1,0 +1,8 @@
+# members/m5_bench/bench_data.yaml 示例（类别数和名字直接沿用你下载包里的 data.yaml）
+path: ./datasets/bench_data
+train: train/images
+val: valid/images
+test: test/images
+
+nc: 2
+names: ['bicycle', 'ebike']

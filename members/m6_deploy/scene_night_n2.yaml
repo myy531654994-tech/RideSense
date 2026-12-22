@@ -1,0 +1,6 @@
+path: ./datasets/scene_night
+train: train_n2_mix.txt
+val: images/val
+test: images/test_night
+nc: 2
+names: {0: ebike, 1: bicycle}

@@ -1,0 +1,12 @@
+ultralytics
+onnx
+onnxslim
+onnxruntime-gpu
+opencv-python-headless
+numpy
+matplotlib
+pillow
+flask
+flask-cors
+gradio
+requests

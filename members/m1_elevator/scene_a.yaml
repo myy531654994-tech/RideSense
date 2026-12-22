@@ -1,0 +1,9 @@
+path: ./datasets/scene_a
+train: images/train
+val: images/val
+test: images/test
+
+nc: 2
+names:
+  0: ebike
+  1: bicycle

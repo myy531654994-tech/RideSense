@@ -1,0 +1,26 @@
+# 数据集与训练中间产物（严禁推送，避免超出 Gitee 100MB 单文件限制）
+datasets/
+results/
+runs/
+last.pt
+
+# Python / IDE 缓存
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.idea/
+.vscode/
+*.log
+.DS_Store
+Thumbs.db
+
+# Flask 运行时临时上传/输出视频
+demo_videos/in_*.mp4
+demo_videos/out_*.mp4
+
+# 根目录自动下载的官方预训练权重（放行 weights/ 下的交付权重）
+yolo*.pt
+!weights/*.pt
+!weights/*.onnx
