@@ -5,25 +5,36 @@ from ultralytics import YOLO
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 CLS_WEIGHT = ROOT_DIR / "weights" / "stage2_cls_best.pt"
+POSE_WEIGHT = ROOT_DIR / "weights" / "yolo26n-pose.pt"
 _cls_model = None
-_cls_loaded = False
 _pose_model = None
 
 
+def get_verify_status():
+    """Return local asset availability without downloading or loading models."""
+    return {
+        "classifier_available": CLS_WEIGHT.is_file(),
+        "pose_available": POSE_WEIGHT.is_file(),
+    }
+
+
 def _get_cls_model():
-    """延迟加载二级复核分类模型，避免 import 时触发额外开销。"""
-    global _cls_model, _cls_loaded
-    if not _cls_loaded:
-        _cls_model = YOLO(str(CLS_WEIGHT)) if CLS_WEIGHT.exists() else None
-        _cls_loaded = True
+    """Load the classifier lazily, using only a locally provisioned weight."""
+    global _cls_model
+    if not CLS_WEIGHT.is_file():
+        raise FileNotFoundError(f"缺少复核分类权重：{CLS_WEIGHT}")
+    if _cls_model is None:
+        _cls_model = YOLO(str(CLS_WEIGHT))
     return _cls_model
 
 
 def _get_pose_model():
-    """延迟加载官方 COCO-Pose 预训练模型，避免 import 时意外触发联网下载。"""
+    """Load the pose model lazily without triggering an online download."""
     global _pose_model
+    if not POSE_WEIGHT.is_file():
+        raise FileNotFoundError(f"缺少双载姿态权重：{POSE_WEIGHT}")
     if _pose_model is None:
-        _pose_model = YOLO("yolo26n-pose.pt")
+        _pose_model = YOLO(str(POSE_WEIGHT))
     return _pose_model
 
 
@@ -37,8 +48,8 @@ def verify_roi(crop_bgr, thresh: float = 0.5) -> Tuple[bool, float]:
         (is_real: bool, real_score: float)
     """
     cls_model = _get_cls_model()
-    if cls_model is None or crop_bgr is None or crop_bgr.size == 0:
-        return True, 1.0
+    if crop_bgr is None or crop_bgr.size == 0:
+        raise ValueError("复核 ROI 为空，无法判断火情")
 
     res = cls_model.predict(crop_bgr, imgsz=224, verbose=False)[0]
     probs = res.probs

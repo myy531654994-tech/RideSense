@@ -177,7 +177,7 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       state.health = data;
-      const modeLabel = data.mock_mode ? "Mock 权重" : "真实权重";
+      const modeLabel = data.mock_mode ? "Mock 联调（无模型）" : "真实权重";
       const verifyLabel = data.verify_enabled ? " · 复核就绪" : "";
       dom.connStatus.className = "conn-status online";
       dom.connText.textContent = `Flask 已连接 · ${modeLabel}${verifyLabel}`;
@@ -617,7 +617,8 @@
       }
       renderResult({ ...data, detections: [] }, false, `POST /api/detect/video?scene=${state.scene}`);
       updateMediaVisibility();
-      toast(`分析完成：共 ${data.total_frames} 帧，平均 ${data.avg_fps} FPS`);
+      const modeNote = data.mock_mode ? "（Mock 直通，无模型推理）" : "";
+      toast(`分析完成${modeNote}：共 ${data.total_frames} 帧，处理 ${data.avg_fps} FPS`);
     } catch (err) {
       toast(`视频分析失败：${err.message}`, true);
     } finally {
