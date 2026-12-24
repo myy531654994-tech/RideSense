@@ -59,13 +59,15 @@ curl -s http://127.0.0.1:5000/api/health
 | 项目 | 实测值（`results/m5/flask_api_bench.json`） |
 | :--- | :--- |
 | 目标 | `http://127.0.0.1:5000/api/detect`，`scene=elevator`，`conf=0.35`，`verify=false` |
-| 图片 | 基准集样例 `000000010363.jpg`（约 93.9 KB） |
-| 方式 | warmup 2 帧 + 8 帧实测（前端代理）；CLI 可用 `--iters 30 --warmup 5` |
-| HTTP 端到端均值 / p95 | **89.15 ms / 96.01 ms** |
-| 模型推理均值 / p95 | 79.20 ms / 84.29 ms（响应内 `inference_ms`） |
-| 模型 FPS / HTTP 吞吐 | 12.63 FPS / 11.22 req/s |
+| 图片 | `synthetic_bench.jpg`（本机无样例图时脚本自动生成的 640 测试图，19.7 KB） |
+| 方式 | warmup 5 帧 + 正式 30 次请求 |
+| HTTP 端到端均值 / p95 | **469.09 ms / 567.39 ms** |
+| 模型推理均值 / p95 | 438.58 ms / 531.03 ms（响应内 `inference_ms`） |
+| 模型 FPS / HTTP 吞吐 | 2.28 FPS / 2.13 req/s |
 | 后端 | `pytorch_mock`，`model=yolo26n.pt`，`imgsz=640`（**非 ONNX**） |
 | 首次响应摘要 | `code=200`，检测框 2 个，告警 0 条，`mock_mode=true` |
+
+> 说明：云主机此前 8 次快速验证为 HTTP 均值 89.15 ms；本机 2026-12-24 按任务书口径（预热 5 + 30 次）复测为 469.09 ms，原因是本机 mock 模式加载了官方 `yolo26n.pt` 做真实 PyTorch 推理，而云主机那次是纯占位快速响应。换成成员 5 的 ONNX 加速交付模型后，RTX 3060 真机实测 25.44 ms / 39.3 FPS。
 
 两种触发方式（结果都会归档到 `results/m5/flask_api_bench.json`）：
 

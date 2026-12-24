@@ -19,6 +19,24 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+
+def configure_cjk_font() -> None:
+    """让 matplotlib 在 Windows / macOS / Linux 上都能正常渲染中文标签（避免方块乱码）。"""
+    from matplotlib import font_manager
+
+    candidates = [
+        "Microsoft YaHei", "SimHei", "Noto Sans CJK SC", "WenQuanYi Micro Hei",
+        "PingFang SC", "Arial Unicode MS",
+    ]
+    available = {f.name for f in font_manager.fontManager.ttflist}
+    chosen = [name for name in candidates if name in available]
+    if chosen:
+        plt.rcParams["font.sans-serif"] = chosen + ["DejaVu Sans"]
+    plt.rcParams["axes.unicode_minus"] = False
+
+
+configure_cjk_font()
+
 ROOT = Path(__file__).resolve().parents[2]
 MODULE = Path(__file__).resolve().parent
 RESULT_DIR = ROOT / "results" / "m5"
@@ -130,6 +148,84 @@ def draw_empty(ax: Any, message: str) -> None:
             ha="center", va="center", fontsize=9, family="monospace", color="#c96a3f", linespacing=1.7)
 
 
+def _new_fig(w: float = 8.8, h: float = 4.8) -> tuple[Any, Any]:
+    fig, ax = plt.subplots(figsize=(w, h), dpi=180)
+    fig.patch.set_facecolor("#fffdf9")
+    ax.set_facecolor("#fffdf9")
+    for spine in ("top", "right"):
+        ax.spines[spine].set_visible(False)
+    ax.grid(True, axis="y", linestyle="--", alpha=0.35)
+    return fig, ax
+
+
+def draw_comparison_charts(records: list[dict[str, Any]], points: list[dict[str, Any]]) -> list[Path]:
+    """生成任务书要求的三张对比图：mAP 对比 / FPS 对比 / 参数量对比（全部来自真实实测数据）。"""
+    if not points:
+        return []
+    by_name = {str(r.get("model", "")): r for r in records}
+    names = [p["name"] for p in points]
+    palette = ["#2f7d6d", "#c96a3f", "#3e6f9e", "#8b6bb5", "#b5892f", "#5b8c5a"]
+    colors = [palette[i % len(palette)] for i in range(len(names))]
+    hardware = next((p["hardware"] for p in points if p["hardware"]), "")
+    mode_note = "  [SMOKE 冒烟口径]" if {p["mode"] for p in points} <= {"smoke"} else ""
+    outs: list[Path] = []
+
+    # 1) mAP 对比
+    fig, ax = _new_fig()
+    vals = [p["map50"] for p in points]
+    bars = ax.bar(names, vals, color=colors, width=0.58)
+    for b, v in zip(bars, vals):
+        ax.text(b.get_x() + b.get_width() / 2, v, f"{v:.2f}%", ha="center", va="bottom", fontsize=9)
+    ax.set_ylabel("mAP@0.5 (%)  ↑ 越高越准")
+    ax.set_title(f"五代 YOLO 精度对比：mAP@0.5（同一测试集）{mode_note}\n{hardware}", fontsize=11, pad=10)
+    ax.margins(y=0.16)
+    plt.tight_layout()
+    dst = REPORT_DIR / "map_comparison.png"
+    fig.savefig(dst, facecolor=fig.get_facecolor())
+    plt.close(fig)
+    outs.append(dst)
+
+    # 2) FPS 对比（原版 PyTorch vs ONNX 加速版）
+    fig, ax = _new_fig()
+    pt_vals = [_f((by_name.get(p["raw_name"]) or {}).get("pytorch_fps")) or 0.0 for p in points]
+    onnx_vals = [_f((by_name.get(p["raw_name"]) or {}).get("onnx_fps")) or 0.0 for p in points]
+    x = range(len(names))
+    width = 0.36
+    b1 = ax.bar([i - width / 2 for i in x], pt_vals, width, label="原版（PyTorch）", color="#b9c7c2")
+    b2 = ax.bar([i + width / 2 for i in x], onnx_vals, width, label="加速版（ONNX）", color="#2f7d6d")
+    for bars in (b1, b2):
+        for b in bars:
+            h = b.get_height()
+            ax.text(b.get_x() + b.get_width() / 2, h, f"{h:.1f}", ha="center", va="bottom", fontsize=8)
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(names)
+    ax.set_ylabel("每秒处理帧数（FPS）  ↑ 越高越快")
+    ax.set_title(f"五代 YOLO 速度对比：原版 vs ONNX 加速{mode_note}\n{hardware}", fontsize=11, pad=10)
+    ax.margins(y=0.16)
+    ax.legend(frameon=False, fontsize=9, loc="upper right")
+    plt.tight_layout()
+    dst = REPORT_DIR / "fps_comparison.png"
+    fig.savefig(dst, facecolor=fig.get_facecolor())
+    plt.close(fig)
+    outs.append(dst)
+
+    # 3) 参数量对比
+    fig, ax = _new_fig()
+    pvals = [p["params_m"] for p in points]
+    bars = ax.bar(names, pvals, color=colors, width=0.58)
+    for b, v in zip(bars, pvals):
+        ax.text(b.get_x() + b.get_width() / 2, v, f"{v:.1f}M", ha="center", va="bottom", fontsize=9)
+    ax.set_ylabel("参数量（百万，M）  ↓ 越小越轻")
+    ax.set_title(f"五代 YOLO 轻量对比：参数量{mode_note}", fontsize=11, pad=10)
+    ax.margins(y=0.16)
+    plt.tight_layout()
+    dst = REPORT_DIR / "params_comparison.png"
+    fig.savefig(dst, facecolor=fig.get_facecolor())
+    plt.close(fig)
+    outs.append(dst)
+    return outs
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--metric", choices=["onnx", "pytorch"], default="onnx")
@@ -208,10 +304,13 @@ def main() -> int:
     ax.margins(x=0.12, y=0.22)
     ax.legend(loc="upper right", frameon=False, fontsize=9)
     plt.tight_layout()
-    for dst in {out_path, REPORT_DIR / "pareto_yolo.png"}:
+    for dst in {out_path, REPORT_DIR / "pareto_yolo.png", REPORT_DIR / "pareto.png"}:
         fig.savefig(dst, facecolor=fig.get_facecolor())
     plt.close(fig)
+    charts = draw_comparison_charts(records, points)
     print(f"[plot_pareto] 已生成帕累托图 -> {out_path}（数据点 {len(points)} 个，前沿点 {len(front)} 个，口径 {source}）")
+    if charts:
+        print("[plot_pareto] 已生成对比图 -> " + ", ".join(p.name for p in charts))
     return 0
 
 

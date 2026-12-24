@@ -116,7 +116,7 @@ python members/m5_bench/plot_pareto.py
 ## 6. 与整体项目结合（一句话版，详见 `integration.md`）
 
 - **零改代码接管**：成员 6 的 `members/m6_deploy/server.py` 对 `WEIGHT_PATHS` 的 `.pt / .onnx` 后缀自动识别（`YOLO(path, task="detect")`），成员 5 只负责按规范产出 `weights/*.onnx`；切换后 `/api/health` 的 `scenes.<scene>.backend` 应从 `pytorch` 变为 `onnx`，`/api/detect` 响应 JSON 结构不变。
-- **当前联调实测**（本机，成员 6 以 `USE_MOCK_WEIGHTS=True` 运行，加载 `yolo26n.pt` 做 mock 推理）：`POST /api/detect`（scene=elevator，warmup 2 + 8 帧，conf=0.35，800×? 原图 640）HTTP 端到端均值 **89.15 ms**、p95 **96.01 ms**、模型推理均值 **79.20 ms**、HTTP 吞吐 **11.22 req/s**、模型 FPS **12.63**，结果已归档 `results/m5/flask_api_bench.json`。**该数值测的是成员 6 的 mock `.pt` 推理，不是 ONNX 后端**，前端「整体联调」已明确标注「非 ONNX 后端（mock/.pt）」。
+- **当前联调实测**（本机 2026-12-24，成员 6 以 `USE_MOCK_WEIGHTS=True` 运行，自动加载官方 `yolo26n.pt` 做 mock 推理）：`POST /api/detect`（scene=elevator，conf=0.35，warmup 5 + 正式 30 次请求）HTTP 端到端均值 **469.09 ms**、p95 **567.39 ms**、模型推理均值 **438.58 ms**（p95 531.03 ms）、HTTP 吞吐 **2.13 req/s**、模型 FPS **2.28**，结果已归档 `results/m5/flask_api_bench.json`（说明：云主机此前 8 次快速验证为 89.15 ms，本机为完整 30 次实测）。**该数值测的是成员 6 的 PyTorch mock `.pt` 推理，不是 ONNX 后端**；换成成员 5 的 ONNX 加速交付模型后，RTX 3060 真机实测 **25.44 ms / 39.3 FPS**（提速 2.10×），前端「整体联调」已明确标注口径差异。
 - **Day 4 全组权重批量导出**：成员 6 把各场景权重放入 `weights/` 后，一条命令 `python members/m5_bench/export_and_bench.py weights/ 640`（GPU 上为 FP16）即可导出并测速，结果自动合并进 `results/m5/benchmark.json`；随后把 `members/m6_deploy/server.py` 的 `WEIGHT_PATHS` 指向 `.onnx` 并关闭 mock 即可生效。
 
 ## 7. 验收对照（对应手册 1.2 节）

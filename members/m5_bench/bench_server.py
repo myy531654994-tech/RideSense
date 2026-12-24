@@ -385,7 +385,21 @@ def api_task_export_bench():
     if not target_abs.exists():
         return jsonify({"code": 400, "message": f"target 不存在: {target_raw}"}), 400
     if target_abs.is_file() and target_abs.suffix.lower() != ".pt":
-        return jsonify({"code": 400, "message": "target 文件必须是 .pt 权重"}), 400
+        return jsonify({"code": 400, "message": "target 文件必须是 .pt 权重（.onnx 是导出产物，不能再反向导出）"}), 400
+    rel_target_preview = target_abs.relative_to(ROOT.resolve()).as_posix()
+    if target_abs.is_dir():
+        pts_found = [p for p in target_abs.rglob("*.pt")
+                     if not any(tag in p.name.lower() for tag in ("cls", "pose", "obb"))]
+        if not pts_found:
+            avail = [it["path"] for it in scan_weight_candidates()[:5]]
+            if avail:
+                tail = f"当前仓库可用的 .pt：{'、'.join(avail)}，或改用这些路径。"
+            else:
+                tail = "当前仓库里还没有任何 .pt 权重（只有 .onnx 预览权重，.onnx 不能反向导出）。请把各模型的 best.pt 放进该目录，或先在 GPU 环境运行 python members/m5_bench/run_benchmark.py 生成。"
+            return jsonify({
+                "code": 400,
+                "message": f"目录 {rel_target_preview} 下没有可导出的 .pt 权重。{tail}",
+            }), 400
 
     try:
         imgsz = int(payload.get("imgsz", 640))
@@ -570,11 +584,23 @@ def _overall_health(url: str) -> dict[str, Any]:
         latency = round((time.perf_counter() - t0) * 1000.0, 2)
         if resp.status_code != 200:
             return {"online": False, "url": base, "latency_ms": latency,
-                    "error": f"/api/health 返回 HTTP {resp.status_code}", "health": None}
-        return {"online": True, "url": base, "latency_ms": latency, "error": None, "health": resp.json()}
+                    "error": f"主系统当前返回异常（状态码 {resp.status_code}）",
+                    "hint": "这是可选的联动检查：不影响横评对比、帕累托前沿、ONNX 加速测速与交付验收。", "health": None}
+        return {"online": True, "url": base, "latency_ms": latency, "error": None, "hint": None, "health": resp.json()}
+    except requests.exceptions.Timeout:
+        return {"online": False, "url": base, "latency_ms": None,
+                "error": "主系统 4 秒内没有响应",
+                "hint": "这是可选的联动检查：不影响横评对比、帕累托前沿、ONNX 加速测速与交付验收。需要联动时请确认主系统已开启。",
+                "health": None}
+    except requests.exceptions.ConnectionError:
+        return {"online": False, "url": base, "latency_ms": None,
+                "error": "主系统当前未开启",
+                "hint": "这是可选的联动检查：不影响横评对比、帕累托前沿、ONNX 加速测速与交付验收。需要联动时请先开启主系统。",
+                "health": None}
     except Exception as exc:  # noqa: BLE001
         return {"online": False, "url": base, "latency_ms": None,
-                "error": f"无法连接整体后端: {exc}", "health": None}
+                "error": f"暂时无法连接主系统（{type(exc).__name__}）",
+                "hint": "这是可选的联动检查：不影响横评对比、帕累托前沿、ONNX 加速测速与交付验收。", "health": None}
 
 
 @app.get("/api/overall/health")
@@ -626,8 +652,8 @@ def api_overall_bench():
 
     health = _overall_health(url)
     if not health["online"]:
-        return jsonify({"code": 503, "message": health["error"] + "；请先启动 python members/m6_deploy/server.py",
-                        "health": health}), 503
+        msg = health["error"] + "。这项是可选联动测试，不影响横评对比、帕累托前沿、ONNX 加速测速与交付验收；想实测响应速度，请先开启主系统。"
+        return jsonify({"code": 503, "message": msg, "health": health}), 503
 
     # 测试图片：优先接收前端上传的 base64，否则使用基准集样例 / 合成图
     raw_b64 = payload.get("image_base64")
