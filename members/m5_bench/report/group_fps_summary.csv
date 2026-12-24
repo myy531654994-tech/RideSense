@@ -1,0 +1,11 @@
+﻿owner,model,weight_file,task,input_size,device,latency_ms,fps,size_mb,provider,status,note
+成员5,yolov5su,results/m5/V5s/weights/best.onnx,detect（单类：自行车）,160,CPU · x86_64,10.3733,96.4012,34.849,"AzureExecutionProvider,CPUExecutionProvider",已测速,smoke 口径（1 epoch），对应原版权重 results/m5/V5s/weights/best.pt
+成员5,yolov10s,results/m5/V10s/weights/best.onnx,detect（单类：自行车）,160,CPU · x86_64,10.0509,99.4938,27.642,"AzureExecutionProvider,CPUExecutionProvider",已测速,smoke 口径（1 epoch），对应原版权重 results/m5/V10s/weights/best.pt
+成员5,yolo12s,results/m5/V12s/weights/best.onnx,detect（单类：自行车）,160,CPU · x86_64,11.8446,84.4265,35.387,"AzureExecutionProvider,CPUExecutionProvider",已测速,smoke 口径（1 epoch），对应原版权重 results/m5/V12s/weights/best.pt
+成员5,yolo26n,results/m5/V26n/weights/best.onnx,detect（单类：自行车）,160,CPU · x86_64,4.4517,224.6327,9.245,"AzureExecutionProvider,CPUExecutionProvider",已测速,smoke 口径（1 epoch），对应原版权重 results/m5/V26n/weights/best.pt
+成员5,yolo26s,results/m5/V26s/weights/best.onnx,detect（单类：自行车）,160,CPU · x86_64,11.0295,90.6657,36.238,"AzureExecutionProvider,CPUExecutionProvider",已测速,smoke 口径（1 epoch），对应原版权重 results/m5/V26s/weights/best.pt
+成员5,yolo26n,weights/bench_v26n_fp16.onnx,detect（正式交付：FP16 ONNX）,640,NVIDIA GeForce RTX 3060 Laptop GPU（CUDA）,25.44,39.3,4.76,CUDAExecutionProvider,已测速,成员5控制台「ONNX 加速」真机实测（预热20+测速100；原版 PyTorch 53.55ms / 18.7FPS，提速 2.10×）
+成员1,电梯入梯场景模型（scene_a）,—,—,—,—,—,—,—,—,未提供权重,仓库中未发现成员1提交的权重文件，本次无法测速
+成员2,骑行场景模型（scene_b）,—,—,—,—,—,—,—,—,未提供权重,仓库中未发现成员2提交的权重文件，本次无法测速
+成员3,场景C 模型（scene_c）,—,—,—,—,—,—,—,—,未提供权重,仓库中未发现成员3提交的权重文件，本次无法测速
+成员6,夜间场景模型（scene_night）,—,—,—,—,—,—,—,—,未提供权重,仓库中未发现成员6提交的权重文件，本次无法测速

@@ -24,3 +24,6 @@ demo_videos/out_*.mp4
 yolo*.pt
 !weights/*.pt
 !weights/*.onnx
+
+# 成员5 扩展模型库（ModelScope 预训练权重与导出产物，体积大不入库；用 members/m5_bench/fetch_external_models.py 下载）
+weights/external/
