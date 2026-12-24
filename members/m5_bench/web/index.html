@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RideSense · M5 五代 YOLO 横评与 ONNX 加速测速实验室</title>
+  <link rel="stylesheet" href="./css/bench.css" />
+</head>
+<body>
+  <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+  <div class="bg-orbs" aria-hidden="true">
+    <span class="orb orb-a"></span>
+    <span class="orb orb-b"></span>
+    <span class="orb orb-c"></span>
+  </div>
+
+  <header class="topbar" id="topbar">
+    <a class="brand" href="#overview" aria-label="RideSense 成员5 横评实验室首页">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="30" height="30" viewBox="0 0 32 32" fill="none">
+          <rect x="1" y="1" width="30" height="30" rx="10" fill="#2f7d6d"/>
+          <path d="M8 21.5c2.6-7.8 5.2-11.7 7.8-11.7 2.2 0 3.2 1.4 3.2 3.2 0 1.5-.8 2.6-2 3.4l4.6 5.1" stroke="#fffdf9" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="23.2" cy="22.4" r="2.5" fill="#c96a3f"/>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">RideSense <em>· M5</em></span>
+        <span class="brand-sub">五代 YOLO 横评与 ONNX 加速测速实验室</span>
+      </span>
+    </a>
+
+    <nav class="nav-tabs" id="navTabs" role="tablist" aria-label="工作区导航">
+      <span class="nav-indicator" id="navIndicator" aria-hidden="true"></span>
+      <button class="nav-tab active" data-tab="overview" role="tab" aria-selected="true" type="button">总览</button>
+      <button class="nav-tab" data-tab="table" role="tab" aria-selected="false" type="button">横评对比</button>
+      <button class="nav-tab" data-tab="pareto" role="tab" aria-selected="false" type="button">帕累托前沿</button>
+      <button class="nav-tab" data-tab="export" role="tab" aria-selected="false" type="button">ONNX 测速</button>
+      <button class="nav-tab" data-tab="overall" role="tab" aria-selected="false" type="button">整体联调</button>
+      <button class="nav-tab" data-tab="delivery" role="tab" aria-selected="false" type="button">交付验收</button>
+    </nav>
+
+    <div class="topbar-right">
+      <span class="conn-pill" id="connPill" title="成员5 后端服务状态">
+        <span class="conn-dot"></span>
+        <span id="connText">连接后端…</span>
+      </span>
+      <button class="icon-btn" id="themeToggle" type="button" aria-label="切换深浅主题" title="切换深浅主题">
+        <svg class="ico-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/></svg>
+        <svg class="ico-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5a8.6 8.6 0 1 0 10.7 10.7Z"/></svg>
+      </button>
+      <a class="btn btn-subtle btn-sm" id="overallLink" href="http://127.0.0.1:5000" target="_blank" rel="noopener" title="打开成员6的整体监测控制台（:5000）">整体控制台 ↗</a>
+    </div>
+  </header>
+
+  <div class="offline-banner" id="offlineBanner" hidden></div>
+
+  <main class="wrap">
+    <!-- ================= HERO ================= -->
+    <section class="hero reveal" aria-labelledby="heroTitle">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-line"></span> MEMBERS / M5 · MODEL BENCHMARK &amp; ONNX ACCELERATION</div>
+        <h1 id="heroTitle">五代 YOLO 同台，<br/><span class="grad-text">量出精度与速度的帕累托边界</span></h1>
+        <p class="hero-sub">
+          在独立公开基准集上，以 <b>固定 imgsz · epochs · seed=42</b> 公平比较
+          <code>yolov5su</code>、<code>yolov10s</code>、<code>yolo12s</code>、<code>yolo26n</code>、<code>yolo26s</code>；
+          再以 <b>PyTorch vs ONNX FP16</b> 同卡测速，并把 .onnx 权重零改代码接入整体 RideSense 后端。
+        </p>
+        <div class="hero-chips">
+          <span class="chip">5 模型同条件横评</span>
+          <span class="chip">Warmup 20 + 100 帧实测</span>
+          <span class="chip">V100 / 同卡口径</span>
+          <span class="chip" id="heroDatasetChip">基准集：—</span>
+        </div>
+        <div class="hero-actions">
+          <button class="btn btn-primary" id="heroRunBtn" type="button">前往 ONNX 测速 <span aria-hidden="true">→</span></button>
+          <button class="btn btn-ghost" id="heroRefreshBtn" type="button">刷新实时数据</button>
+          <span class="mode-badge" id="modeBadge" title="数据口径">待实测</span>
+        </div>
+      </div>
+
+      <div class="hero-visual" aria-hidden="true">
+        <div class="visual-card spotlight">
+          <div class="visual-head">
+            <span class="visual-title">Model Lineage</span>
+            <span class="visual-tag">v5 → v26</span>
+          </div>
+          <div class="lineage">
+            <div class="lineage-node"><span>v5</span><b>yolov5su</b></div>
+            <div class="lineage-link"></div>
+            <div class="lineage-node"><span>v10</span><b>yolov10s</b></div>
+            <div class="lineage-link"></div>
+            <div class="lineage-node"><span>v12</span><b>yolo12s</b></div>
+            <div class="lineage-link"></div>
+            <div class="lineage-node"><span>v26</span><b>yolo26n</b></div>
+            <div class="lineage-node accent"><span>v26</span><b>yolo26s</b></div>
+          </div>
+          <div class="visual-foot">
+            <span><i class="dot dot-green"></i>Area Attention</span>
+            <span><i class="dot dot-orange"></i>NMS-Free</span>
+            <span><i class="dot dot-blue"></i>Lightweight</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= METRIC STRIP ================= -->
+    <section class="metrics" id="metricStrip" aria-label="关键指标">
+      <div class="metric-card spotlight skeleton-box" data-metric="models">
+        <div class="metric-top"><span class="metric-label">参评模型</span><span class="metric-ico">◎</span></div>
+        <div class="metric-num"><span class="mono" id="mModels">—</span><span class="metric-unit">/ 5</span></div>
+        <div class="metric-sub" id="mModelsSub">等待实测数据</div>
+      </div>
+      <div class="metric-card spotlight" data-metric="map">
+        <div class="metric-top"><span class="metric-label">最高 mAP@0.5</span><span class="metric-ico">↗</span></div>
+        <div class="metric-num"><span class="mono" id="mMap">—</span><span class="metric-unit">%</span></div>
+        <div class="metric-sub" id="mMapSub">精度冠军待揭晓</div>
+      </div>
+      <div class="metric-card spotlight" data-metric="fps">
+        <div class="metric-top"><span class="metric-label">最高 ONNX FPS</span><span class="metric-ico">⚡</span></div>
+        <div class="metric-num"><span class="mono" id="mFps">—</span><span class="metric-unit">FPS</span></div>
+        <div class="metric-sub" id="mFpsSub">实时性红线 ≥ 30 FPS</div>
+      </div>
+      <div class="metric-card spotlight" data-metric="target">
+        <div class="metric-top"><span class="metric-label">30 FPS 达标</span><span class="metric-ico">✓</span></div>
+        <div class="metric-num"><span class="mono" id="mTarget">待测</span></div>
+        <div class="metric-sub" id="mTargetSub">ONNX FP16 实测判定</div>
+      </div>
+      <div class="metric-card spotlight" data-metric="balance">
+        <div class="metric-top"><span class="metric-label">最佳平衡推荐</span><span class="metric-ico">◈</span></div>
+        <div class="metric-num"><span id="mBalance" class="metric-text">—</span></div>
+        <div class="metric-sub" id="mBalanceSub">精度 × 速度综合评分</div>
+      </div>
+      <div class="metric-card spotlight" data-metric="dataset">
+        <div class="metric-top"><span class="metric-label">基准集样本</span><span class="metric-ico">▤</span></div>
+        <div class="metric-num"><span class="mono" id="mDataset">—</span><span class="metric-unit">张</span></div>
+        <div class="metric-sub" id="mDatasetSub">独立公开 YOLO 基准集</div>
+      </div>
+    </section>
+
+    <div class="data-alert" id="dataAlert" hidden></div>
+
+    <!-- ================= PANE: OVERVIEW ================= -->
+    <section class="pane active" id="pane-overview" data-pane="overview" role="tabpanel">
+      <div class="grid-2">
+        <article class="card spotlight reveal">
+          <div class="card-head">
+            <div>
+              <h2>实验协议与基准集</h2>
+              <p class="card-desc">5 个模型共享同一份配置，控制变量严格锁定。</p>
+            </div>
+            <span class="tag" id="protocolTag">公平对照</span>
+          </div>
+          <div class="protocol-grid" id="protocolGrid"></div>
+          <div class="yaml-block">
+            <div class="yaml-head">
+              <span class="mono">members/m5_bench/bench_data.yaml</span>
+              <button class="copy-btn" data-copy-target="yamlText" type="button">复制</button>
+            </div>
+            <pre class="code-view mono" id="yamlText">加载中…</pre>
+          </div>
+          <div class="split-bars" id="splitBars"></div>
+        </article>
+
+        <article class="card spotlight reveal">
+          <div class="card-head">
+            <div>
+              <h2>五代 YOLO 横评速览</h2>
+              <p class="card-desc">点击任意模型行展开完整测速与权重路径。</p>
+            </div>
+            <button class="link-btn" data-goto="table" type="button">完整对比 →</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table compact" id="overviewTable">
+              <thead>
+                <tr><th>模型</th><th class="num">mAP@0.5</th><th class="num">ONNX FPS</th><th>NMS-Free</th><th>状态</th></tr>
+              </thead>
+              <tbody id="overviewTbody"></tbody>
+            </table>
+          </div>
+          <div class="callout" id="overviewHint">读取 benchmark.json 中…</div>
+        </article>
+      </div>
+
+      <article class="card spotlight reveal">
+        <div class="card-head">
+          <div>
+            <h2>执行手册全流程进度</h2>
+            <p class="card-desc">Step 1 → Step 6 / Day 1 → Day 7 的真实落盘状态与复现命令，可直接复制。</p>
+          </div>
+          <span class="tag" id="pipelineTag">加载中</span>
+        </div>
+        <div class="pipeline" id="pipeline"></div>
+      </article>
+    </section>
+
+    <!-- ================= PANE: TABLE ================= -->
+    <section class="pane" id="pane-table" data-pane="table" role="tabpanel">
+      <article class="card spotlight reveal">
+        <div class="card-head wrap">
+          <div>
+            <h2>5 代 YOLO 横向评测对比表</h2>
+            <p class="card-desc">同数据集 · 同 imgsz · 同 epochs · seed=42；点击行展开权重、p95、体积与加速比等明细。</p>
+          </div>
+          <div class="table-tools">
+            <div class="seg" id="tableFilterSeg" role="tablist" aria-label="筛选">
+              <button class="seg-item active" data-filter="all" type="button">全部</button>
+              <button class="seg-item" data-filter="evaluated" type="button">已评测</button>
+              <button class="seg-item" data-filter="pending" type="button">待评测</button>
+            </div>
+            <select class="select" id="tableSort" aria-label="排序方式">
+              <option value="default">默认顺序（v5 → v26）</option>
+              <option value="map_desc">mAP@0.5 从高到低</option>
+              <option value="onnx_fps_desc">ONNX FPS 从高到低</option>
+              <option value="params_asc">参数量从小到大</option>
+              <option value="speedup_desc">加速比从高到低</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap sticky-table">
+          <table class="data-table" id="benchTable">
+            <thead>
+              <tr>
+                <th>模型名称</th>
+                <th class="num">Params (M)</th>
+                <th class="num">GFLOPs</th>
+                <th class="num">mAP@0.5</th>
+                <th class="num">mAP@0.5:0.95</th>
+                <th class="num">PyTorch FPS</th>
+                <th class="num">ONNX FPS</th>
+                <th>NMS-Free</th>
+                <th>状态</th>
+                <th aria-label="展开"></th>
+              </tr>
+            </thead>
+            <tbody id="benchTbody"></tbody>
+          </table>
+        </div>
+        <p class="table-foot" id="tableFoot"></p>
+      </article>
+
+      <div class="grid-2">
+        <article class="card spotlight reveal">
+          <div class="card-head">
+            <div>
+              <h2>PyTorch vs ONNX 吞吐对比</h2>
+              <p class="card-desc">同一硬件、同一 imgsz 下的 FPS 柱状对比（数据来自真实测速记录）。</p>
+            </div>
+            <span class="tag" id="fpsChartTag">FPS</span>
+          </div>
+          <div id="fpsChart" class="chart-box"></div>
+        </article>
+        <article class="card spotlight reveal">
+          <div class="card-head">
+            <div>
+              <h2>模型体积与压缩收益</h2>
+              <p class="card-desc">.pt 与 ONNX 文件体积对比；右侧标注体积缩减比例与速度提升倍数。</p>
+            </div>
+            <span class="tag">Size / Speedup</span>
+          </div>
+          <div id="sizeChart" class="chart-box"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================= PANE: PARETO ================= -->
+    <section class="pane" id="pane-pareto" data-pane="pareto" role="tabpanel">
+      <article class="card spotlight reveal">
+        <div class="card-head wrap">
+          <div>
+            <h2>帕累托前沿：精度 × 延迟 × 参数量</h2>
+            <p class="card-desc">气泡面积 = 参数量（Params）；越靠左上越接近“又准又快”，虚线上的点为非支配前沿。</p>
+          </div>
+          <div class="table-tools">
+            <div class="seg" id="paretoXSeg" role="tablist" aria-label="横轴指标">
+              <button class="seg-item active" data-x="latency_onnx" type="button">ONNX 延迟</button>
+              <button class="seg-item" data-x="latency_pt" type="button">PyTorch 延迟</button>
+              <button class="seg-item" data-x="params" type="button">参数量</button>
+            </div>
+            <div class="seg" id="paretoYSeg" role="tablist" aria-label="纵轴指标">
+              <button class="seg-item active" data-y="map50" type="button">mAP@0.5</button>
+              <button class="seg-item" data-y="map50_95" type="button">mAP@0.5:0.95</button>
+            </div>
+            <button class="btn btn-subtle btn-sm" id="btnRefreshPareto" type="button">重绘 PNG</button>
+            <a class="btn btn-subtle btn-sm" href="/api/pareto.png" target="_blank" rel="noopener" id="paretoPngLink">查看 matplotlib 原图 ↗</a>
+          </div>
+        </div>
+        <div class="pareto-layout">
+          <div class="pareto-stage" id="paretoStage">
+            <div class="tooltip" id="paretoTooltip" role="status" hidden></div>
+            <div id="paretoSvgWrap" class="pareto-svg-wrap"></div>
+          </div>
+          <aside class="pareto-side">
+            <div class="side-card" id="paretoDetail">
+              <h3>选中模型</h3>
+              <p class="muted">点击图中气泡查看该模型的精度、延迟与参数明细。</p>
+            </div>
+            <div class="side-card">
+              <h3>前沿点</h3>
+              <ul class="frontier-list" id="paretoFrontierList"><li class="muted">暂无有效实测点</li></ul>
+            </div>
+            <div class="side-card subtle">
+              <h3>口径说明</h3>
+              <p class="muted" id="paretoNote">等待 benchmark.json 数据…</p>
+            </div>
+          </aside>
+        </div>
+      </article>
+      <article class="card reveal">
+        <div class="card-head">
+          <div>
+            <h2>matplotlib 归档图</h2>
+            <p class="card-desc">由 plot_pareto.py 从 benchmark.json 自动绘制，可直接放进答辩 PPT。</p>
+          </div>
+        </div>
+        <div class="png-box" id="paretoPngBox"></div>
+      </article>
+    </section>
+
+    <!-- ================= PANE: EXPORT ================= -->
+    <section class="pane" id="pane-export" data-pane="export" role="tabpanel">
+      <div class="grid-2 wide-left">
+        <article class="card spotlight reveal">
+          <div class="card-head">
+            <div>
+              <h2>ONNX 导出与同卡测速</h2>
+              <p class="card-desc">调用 export_and_bench.py 对选定 .pt 权重导出 ONNX 并实测 PyTorch / ONNX 双格式延迟。</p>
+            </div>
+            <span class="tag" id="runtimeTag">环境检测中</span>
+          </div>
+          <form id="exportForm" class="form-grid" autocomplete="off">
+            <label class="field span-2">
+              <span class="field-label">目标权重 / 目录（.pt）</span>
+              <select class="select" id="weightSelect"></select>
+              <input class="input mono" id="weightCustom" type="text" placeholder="或手填仓库内路径，如 results/m5/V26n/weights/best.pt" />
+              <span class="field-hint" id="weightHint">优先选择已训练出的 best.pt，或填 weights/ 进行全组批量测速。</span>
+            </label>
+            <label class="field">
+              <span class="field-label">imgsz</span>
+              <input class="input mono" id="expImgsz" type="number" min="32" max="1280" step="32" value="640" />
+            </label>
+            <label class="field">
+              <span class="field-label">device</span>
+              <select class="select" id="expDevice">
+                <option value="0">0（GPU 0）</option>
+                <option value="cpu">cpu</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">warmup 帧数</span>
+              <input class="input mono" id="expWarmup" type="number" min="0" max="100" value="20" />
+            </label>
+            <label class="field">
+              <span class="field-label">iters 实测帧数</span>
+              <input class="input mono" id="expIters" type="number" min="1" max="500" value="100" />
+            </label>
+            <label class="field switch-field">
+              <span class="field-label">FP16 导出（half）</span>
+              <button class="switch" id="expHalfToggle" type="button" role="switch" aria-checked="true"><span class="switch-knob"></span></button>
+              <span class="field-hint" id="halfHint">ONNX FP16 需 GPU 环境</span>
+            </label>
+            <label class="field switch-field">
+              <span class="field-label">同步交付权重</span>
+              <button class="switch" id="expDeliverToggle" type="button" role="switch" aria-checked="false"><span class="switch-knob"></span></button>
+              <span class="field-hint">V26n 导出后复制为 weights/bench_v26n_fp16.onnx</span>
+            </label>
+            <div class="form-actions span-2">
+              <button class="btn btn-primary" id="expSubmitBtn" type="submit">开始导出与测速 <span aria-hidden="true">▶</span></button>
+              <button class="btn btn-ghost" id="expParetoBtn" type="button">仅重绘帕累托图</button>
+            </div>
+          </form>
+          <div class="cmd-preview">
+            <div class="cmd-head"><span>命令预览</span><button class="copy-btn" data-copy-target="cmdPreviewText" type="button">复制</button></div>
+            <pre class="code-view mono" id="cmdPreviewText">—</pre>
+          </div>
+          <div class="callout subtle" id="runtimeCallout">正在检测运行环境…</div>
+        </article>
+
+        <article class="card spotlight reveal">
+          <div class="card-head">
+            <div>
+              <h2>任务终端</h2>
+              <p class="card-desc">后端异步子进程执行 export_and_bench.py，实时回传标准输出与结果。</p>
+            </div>
+            <span class="task-state" id="taskState">空闲</span>
+          </div>
+          <div class="terminal" id="taskTerminal" aria-live="polite">
+            <div class="term-line term-muted">// 尚未启动任务。选择权重后点击「开始导出与测速」。</div>
+          </div>
+          <div class="task-history">
+            <h3>最近任务</h3>
+            <ul id="taskHistoryList"><li class="muted">暂无任务记录</li></ul>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================= PANE: OVERALL ================= -->
+    <section class="pane" id="pane-overall" data-pane="overall" role="tabpanel">
+      <div class="grid-2">
+        <article class="card spotlight reveal">
+          <div class="card-head">
+            <div>
+              <h2>整体后端联调（成员6 · :5000）</h2>
+              <p class="card-desc">检查 /api/health：预期 ONNX 替换生效时 backend = "onnx"，JSON 结构保持不变。</p>
+            </div>
+            <button class="btn btn-subtle btn-sm" id="btnProbeOverall" type="button">检测 /api/health</button>
+          </div>
+          <div class="overall-status" id="overallStatus">尚未探测</div>
+          <div class="table-wrap">
+            <table class="data-table compact" id="overallSceneTable">
+              <thead><tr><th>场景</th><th>模型文件</th><th>后端</th><th class="num">imgsz</th></tr></thead>
+              <tbody id="overallSceneTbody"><tr><td colspan="4" class="muted">点击「检测 /api/health」获取 4 场景状态</td></tr></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="card spotlight reveal">
+          <div class="card-head">
+            <div>
+              <h2>HTTP 端到端压测</h2>
+              <p class="card-desc">同时测量纯模型推理耗时（inference_ms）与含网络/上传/解码/JSON 的端到端 HTTP 延迟。</p>
+            </div>
+            <span class="tag">E2E vs Infer</span>
+          </div>
+          <form id="overallBenchForm" class="form-grid compact-form" autocomplete="off">
+            <label class="field">
+              <span class="field-label">scene</span>
+              <select class="select" id="obScene">
+                <option value="elevator">elevator · 电梯入梯</option>
+                <option value="night">night · 夜间低照度</option>
+                <option value="fire">fire · 消防明火</option>
+                <option value="riding">riding · 骑行头盔</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">iters</span>
+              <input class="input mono" id="obIters" type="number" min="1" max="200" value="30" />
+            </label>
+            <label class="field">
+              <span class="field-label">warmup</span>
+              <input class="input mono" id="obWarmup" type="number" min="0" max="50" value="5" />
+            </label>
+            <label class="field">
+              <span class="field-label">conf</span>
+              <input class="input mono" id="obConf" type="number" min="0.1" max="0.9" step="0.05" value="0.35" />
+            </label>
+            <div class="form-actions span-2">
+              <button class="btn btn-primary" id="btnRunOverallBench" type="submit">开始端到端压测 <span aria-hidden="true">⚡</span></button>
+              <span class="field-hint">测试图片自动取基准集 test 首图；后端未启动时会返回明确提示。</span>
+            </div>
+          </form>
+          <div class="bench-result" id="overallBenchResult"><p class="muted">尚无压测结果。</p></div>
+        </article>
+      </div>
+
+      <article class="card spotlight reveal">
+        <div class="card-head">
+          <div>
+            <h2>成员5 ↔ 整体项目：三步零冲突结合</h2>
+            <p class="card-desc">只改 members/m5_bench/ + weights/bench_v26n_fp16.onnx；不触碰成员6的 server.py / frontend/。</p>
+          </div>
+        </div>
+        <div class="integration-steps" id="integrationSteps"></div>
+      </article>
+    </section>
+
+    <!-- ================= PANE: DELIVERY ================= -->
+    <section class="pane" id="pane-delivery" data-pane="delivery" role="tabpanel">
+      <article class="card spotlight reveal progress-card" id="progressCard">
+        <div class="progress-fill" id="progressFill"></div>
+        <div class="progress-content">
+          <div class="card-head">
+            <div>
+              <h2>交付验收总览</h2>
+              <p class="card-desc">按《成员5 执行手册》核对交付物与实际落盘状态。</p>
+            </div>
+            <div class="progress-num"><span class="mono" id="progressCount">0 / 0</span><span class="progress-label">必需交付物</span></div>
+          </div>
+          <div class="acceptance-grid" id="acceptanceGrid"></div>
+        </div>
+      </article>
+
+      <article class="card spotlight reveal">
+        <div class="card-head wrap">
+          <div>
+            <h2>交付物清单</h2>
+            <p class="card-desc">实时扫描仓库文件：存在 / 大小 / 更新时间，路径可直接复制。</p>
+          </div>
+          <div class="table-tools">
+            <div class="seg" id="deliveryFilterSeg" role="tablist" aria-label="交付物类别">
+              <button class="seg-item active" data-cat="all" type="button">全部</button>
+              <button class="seg-item" data-cat="required" type="button">仅必需</button>
+              <button class="seg-item" data-cat="missing" type="button">待补</button>
+            </div>
+            <button class="btn btn-subtle btn-sm" id="btnRefreshDeliverables" type="button">重新扫描</button>
+          </div>
+        </div>
+        <div class="deliverables-grid" id="deliverablesGrid"></div>
+      </article>
+
+      <article class="card spotlight reveal">
+        <div class="card-head wrap">
+          <div>
+            <h2>报告与答辩材料</h2>
+            <p class="card-desc">members/m5_bench/report/ 下的报告、汇总表与 2 分钟答辩讲稿。</p>
+          </div>
+          <div class="table-tools">
+            <div class="seg" id="reportSeg" role="tablist" aria-label="报告切换">
+              <button class="seg-item active" data-doc="report" type="button">实验报告</button>
+              <button class="seg-item" data-doc="table" type="button">汇总表</button>
+              <button class="seg-item" data-doc="defense_script" type="button">答辩讲稿</button>
+              <button class="seg-item" data-doc="integration" type="button">整合说明</button>
+            </div>
+            <button class="copy-btn" id="btnCopyReport" type="button">复制全文</button>
+          </div>
+        </div>
+        <div class="markdown-body" id="reportView"><p class="muted">加载报告中…</p></div>
+      </article>
+    </section>
+
+    <footer class="footer">
+      <span>RideSense · 驭见 — 成员5 多代 YOLO 横评与 ONNX 加速测速</span>
+      <span class="footer-sep">·</span>
+      <span class="mono" id="footerService">bench_server.py :5001</span>
+      <span class="footer-sep">·</span>
+      <a href="/api/health" target="_blank" rel="noopener">/api/health</a>
+      <span class="footer-sep">·</span>
+      <a id="footerOverallLink" href="http://127.0.0.1:5000" target="_blank" rel="noopener">整体控制台 :5000</a>
+    </footer>
+  </main>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="./js/bench.js"></script>
+</body>
+</html>
