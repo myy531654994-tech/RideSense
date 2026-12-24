@@ -1,10 +1,10 @@
-# 驭见（RideSense）· 成员 6 详细执行手册：夜间暗光专版训练与 Flask + Gradio 部署（极简 7 天零阻塞版）
+# 驭见（RideSense）· 成员 6 详细执行手册：夜间暗光专版训练与 Flask + 独立控制台部署（极简 7 天零阻塞版）
 
-> **你的角色**：夜间低照度专版模型训练负责人 + `Flask (JSON API)` & `Gradio (WebUI)` 系统总集成与答辩现场演示负责人  
+> **你的角色**：夜间低照度专版模型训练负责人 + `Flask (JSON API)`、独立 Web 监测控制台（`frontend/`）与可选 `Gradio (WebUI)` 系统总集成及答辩演示负责人  
 > **核心理念**：**Day 1 立刻独立开工，完全不用等任何人！**  
 > - **训练解耦**：自己下 ~800~1,000 张电动车图 + 脚本生成暗光图，直接从官方 `yolo26s.pt` 起步跑 `N1 vs N2`；  
-> - **部署解耦**：`server.py` 与 `webui.py` 内置 **`USE_MOCK_WEIGHTS = True`** 开关，Day 1 当天用 `yolo26n.pt` 占位就把接口、JSON、视频流和 UI 全部跑通测好；Day 4 大家权重放进 `weights/` 后**改一行 `False` 10 分钟合体！**  
-> **最终交货**：`weights/scene_night_best.pt` + `server.py` + `webui.py` + N1/N2 夜间对比图 + 3 段 1080P 离线演示视频兜底。
+> - **部署解耦**：`server.py` 与 `frontend/` 内置 **`USE_MOCK_WEIGHTS = True`** 开关及「离线样例」预览，Day 1 当天用 `yolo26n.pt` 占位就把接口、JSON、视频流和前端控制台全部跑通测好；Day 4 大家权重放进 `weights/` 后**改一行 `False` 10 分钟合体！**  
+> **最终交货**：`weights/scene_night_best.pt` + `frontend/` + `server.py` + 可选 `webui.py` + N1/N2 夜间对比图 + 3 段 1080P 离线演示视频兜底。
 
 ---
 
@@ -15,12 +15,13 @@
 | :--- | :--- | :--- |
 | **模型训练** | `N2（+30% 暗光图）` vs `N1（纯亮图）` 在夜间测试集 `mAP@0.5` | **明显正提升（一般 `+5% ~ +15%`）** |
 | **Flask API** | `/api/health` 与 `/api/detect` 响应符合标准 JSON | `curl` 实测 200 OK，单图耗时正常 |
-| **Gradio WebUI** | 图片 + 视频双 Tab 切换 4 场景流畅演示 | 1080P 演示视频无报错、显示真实 FPS |
+| **独立 Web 控制台 (`frontend/`)** | 图片/视频/摄像头切换 4 场景流畅演示（支持离线样例） | 浏览器直开 `:5000` 或独立 `:8080` 均可运行 |
+| **可选 Gradio WebUI** | 图片 + 视频双 Tab 切换 4 场景调试 | 1080P 演示视频无报错、显示真实 FPS |
 
 ### 1.2 个人 7 天节奏表
 | 天数 | 今日任务 | 当天产出 |
 | :---: | :--- | :--- |
-| **Day 1** | 搭 V100 环境 + 下 ~800~1,000 张电动车图 + 用 **`USE_MOCK_WEIGHTS=True` 跑通 `server.py` & `webui.py`!** | 双端 Demo 跑通截图 |
+| **Day 1** | 搭 GPU 环境 + 下 ~800~1,000 张电动车图 + 用 **`USE_MOCK_WEIGHTS=True` 跑通 `server.py` 与 `frontend/`!** | 控制台 Demo 跑通截图 |
 | **Day 2** | 跑 `make_night.py` 生成暗光训练集与夜间测试集 + 跑 `N1` vs `N2`（约 30 分钟） | `weights/scene_night_best.pt` |
 | **Day 3** | 跑夜间测试集评测出对比图 + 校园实拍 3 段 1080P 演示视频（入梯/头盔/夜间） | 暗光对比表 + 3 段素材视频 |
 | **Day 4** | **30 分钟联调日**：收齐全组权重放 `weights/`，把 `USE_MOCK_WEIGHTS` 改为 **`False`** 测通！ | 全系统端到端真实运行 |
@@ -35,16 +36,23 @@
 > **你的专属文件夹**：`members/m6_deploy/`（放 `server.py`、`webui.py`、`make_night.py` 与 YAML）
 
 ```bash
-git clone https://gitee.com/<你们的组账号>/ridesense.git
+# 拉取已初始化仓库（frontend/ 与 members/m6_deploy/ 初始代码已预置）
+git clone https://gitee.com/my531654994/ridesense.git
 cd ridesense
 git checkout -b feat/m6-deploy
 
 mkdir -p members/m6_deploy/report datasets/raw_night datasets/scene_night results/m6 demo_videos
 
+# 安装依赖（二选一）
+# 环境 A：飞桨 AI Studio V100（务必选 PyTorch GPU 镜像）
 pip install -r requirements.txt
-python -c "import torch, flask, gradio, requests, ultralytics; print('CUDA:', torch.cuda.is_available(), '| Gradio:', gradio.__version__, '| Ultralytics:', ultralytics.__version__)"
+# 环境 B：本地有 NVIDIA GPU（先装 CUDA 版 PyTorch）
+# pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+# pip install -r requirements.txt
+
+python -c "import torch, flask, gradio, requests, ultralytics; print('CUDA:', torch.cuda.is_available(), '| GPU:', torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU', '| Gradio:', gradio.__version__, '| Ultralytics:', ultralytics.__version__)"
 ```
-> 之后的命令均在**仓库根目录 `ridesense/`** 下执行。
+> 之后的命令均在**仓库根目录 `ridesense/`** 下执行。本地 6GB~8GB 显存可调小 `batch` 或用 `batch=-1`，Windows 多进程报错将 `workers` 改为 `0/2`；**N1 与 N2 须在同一张 GPU 上完成**。
 
 ---
 
@@ -176,16 +184,20 @@ cp results/m6/N2_night_mix/weights/best.pt weights/scene_night_best.pt
 
 ## 四、Step 3：Flask 整合接口总规范 & 完整 `server.py`
 
-> **架构升级**：全组所有检测、二级复核、ONNX 加速和夜间专版模型**全部收口到 Flask `server.py`（默认端口 `5000`）**；`webui.py`（Gradio）改为通过 HTTP 调用 Flask 接口，真正做到**前后端解耦 + 单份显存加载**！  
+> **架构升级**：全组所有检测、二级复核、ONNX 加速和夜间专版模型**全部收口到 Flask `server.py`（默认端口 `5000`）**；独立前端控制台 `frontend/`（默认由 Flask `:5000` 托管，也可脱离 Flask 单独跑在 `:8080`）和可选 `webui.py`（Gradio `:7860`）均通过 HTTP 调用 Flask 接口，真正做到**前后端解耦 + 单份显存加载**！  
 > **零等待开发**：保持 `USE_MOCK_WEIGHTS = True`，Day 1 启动就能跑通接口测 `curl`；Day 4 收齐权重后把 **`USE_MOCK_WEIGHTS` 改成 `False`** 即刻切换为全组真实权重！
 
 ### 4.1 全组统一 Flask 路由总表（与成员 1~5 手册完全一致）
 
 | 路由 | 方法 | 核心入参 | 返回关键字段 |
 | :--- | :---: | :--- | :--- |
+| `/` | `GET` | 无 | 托管 `frontend/index.html` 浅色工业视觉监测控制台 |
+| `/css/<filename>` | `GET` | 文件名 | 返回 `frontend/css/` 静态样式文件 |
+| `/js/<filename>` | `GET` | 文件名 | 返回 `frontend/js/` 静态脚本文件 |
 | `/api/health` | `GET` | 无 | `code`, `status`, `mock_mode`, `verify_enabled`, `scenes`（每场景含 `model_file`, `backend`, `imgsz`） |
 | `/api/detect` | `POST` | `file`（或 JSON `image_base64`）, `scene` (`elevator`/`night`/`fire`/`riding`), `conf`, `verify`, `return_image` | `code`, `message`, `mock_mode`, `scene`, `model_file`, `imgsz`, `inference_ms`, `fps_estimate`, `detections[]`, `alerts[]`, 可选 `annotated_image_base64` |
-| `/api/detect/video` | `POST` | `file` (MP4), `scene`, `conf`, `verify` | `code`, `message`, `scene`, `model_file`, `total_frames`, `avg_inference_ms`, `avg_fps`, `alerts_count`, `alerts[]`, `output_video_path` |
+| `/api/detect/video` | `POST` | `file` (MP4), `scene`, `conf`, `verify` | `code`, `message`, `scene`, `model_file`, `total_frames`, `avg_inference_ms`, `avg_fps`, `alerts_count`, `alerts[]`, `output_video_path`, `output_video_url` |
+| `/api/videos/<filename>` | `GET` | 文件名 | 流式返回 `demo_videos/` 下生成的输出视频供浏览器播放（支持 `conditional=True`） |
 
 **错误码约定**：`200` 成功 / `400` 参数或文件错误 / `500` 推理引擎异常。
 
@@ -221,12 +233,13 @@ import uuid
 from pathlib import Path
 import cv2
 import numpy as np
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 from ultralytics import YOLO
 
 # ★ 锚定 Gitee 仓库根目录，不管在哪个子目录启动都不会报路径错！
 ROOT_DIR = Path(__file__).resolve().parents[2]
+FRONTEND_DIR = ROOT_DIR / "frontend"
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
@@ -345,6 +358,36 @@ def run_frame_inference(img_bgr, scene: str, conf: float, enable_verify: bool):
     return res, detections, alerts, ms, imgsz
 
 
+def _create_video_writer(out_path: Path, fps_in: float, size: tuple[int, int]):
+    """优先尝试浏览器原生兼容的 H.264 编码，不可用时回退到 mp4v。"""
+    for fourcc_str in ("avc1", "H264", "mp4v"):
+        writer = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*fourcc_str), fps_in, size)
+        if writer.isOpened():
+            return writer
+        writer.release()
+    return cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), fps_in, size)
+
+
+@app.get("/")
+def dashboard():
+    return send_from_directory(str(FRONTEND_DIR), "index.html")
+
+
+@app.get("/css/<path:filename>")
+def frontend_css(filename: str):
+    return send_from_directory(str(FRONTEND_DIR / "css"), filename)
+
+
+@app.get("/js/<path:filename>")
+def frontend_js(filename: str):
+    return send_from_directory(str(FRONTEND_DIR / "js"), filename)
+
+
+@app.get("/api/videos/<path:filename>")
+def serve_video(filename: str):
+    return send_from_directory(str(ROOT_DIR / "demo_videos"), filename, conditional=True)
+
+
 @app.get("/api/health")
 def health():
     return jsonify({
@@ -417,7 +460,7 @@ def detect_video():
         cap = cv2.VideoCapture(str(in_path))
         fps_in = cap.get(cv2.CAP_PROP_FPS) or 25.0
         w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        writer = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), fps_in, (w, h))
+        writer = _create_video_writer(out_path, fps_in, (w, h))
 
         frames, total_ms, all_alerts = 0, 0.0, []
         while True:
@@ -445,12 +488,14 @@ def detect_video():
             "alerts_count": len(all_alerts),
             "alerts": all_alerts[:30],  # 仅返前 30 条示例防报文过大
             "output_video_path": out_path.resolve().as_posix(),
+            "output_video_url": f"/api/videos/{out_path.name}",
         })
     except Exception as exc:
         return jsonify({"code": 500, "message": f"视频推理异常: {exc}"}), 500
 
 
 if __name__ == "__main__":
+    print("RideSense 安防指挥大屏: http://127.0.0.1:5000")
     app.run(host="0.0.0.0", port=5000, debug=False, threaded=True)
 ```
 
@@ -463,9 +508,27 @@ curl -X POST http://127.0.0.1:5000/api/detect/video -F "scene=elevator" -F "conf
 
 ---
 
-## 五、Step 4：完整可运行的 `webui.py`（纯前端调用 Flask HTTP 接口！）
+## 五、Step 4：独立 Web 监测控制台（`frontend/`，主推）与可选 `webui.py`（Gradio）
 
-> **先启动 `python server.py`，再启动 `python webui.py`！** `webui.py` 不再重复加载第二份模型显存，直接通过 `requests` 请求 `http://127.0.0.1:5000/api/detect` 与 `/api/detect/video`，展示的就是**真实的 Flask JSON 响应报文**。
+### 5.1 独立 Web 监测控制台（`frontend/`，零依赖 / 零外链 CDN）
+
+仓库根目录已提供**浅色工业视觉监测工作台**，无须 Node.js/npm 构建，断网环境下亦可正常显示：
+
+- **`frontend/index.html`**：主页面（顶栏 4 场景切换 + 左主区监控画布与 4 格指标条 + 右侧 `检测结果` / `告警记录` / `接口报文` 三 Tab 检查面板）
+- **`frontend/css/dashboard.css`**：浅灰工作区 + 纯白细边框面板 + 哑光深灰监控画布（高对比适合亮投影答辩）
+- **`frontend/js/app.js`**：交互逻辑，内置智能 `API_BASE` 解析（同源 `:5000` 走相对路径；独立 `:8080` 或 `file://` 自动请求 `http://127.0.0.1:5000`；支持 `?api=http://<后端IP>:5000` 指定远端服务）
+
+**核心功能**：
+- 支持 **图片（点击 / 拖拽 / `Ctrl+V` 粘贴截图）**、**视频（上传 MP4 后播放 `output_video_url`）**、**实时摄像头（逐帧调 `/api/detect` 并叠加前端框）** 三种接入模式；
+- 支持 `conf` 阈值、`verify` 二级复核/双载开关、**前端绘框 vs 后端原图** 切换、告警筛选/导出 JSON、以及内置按需加载的 **「离线样例」** 预览（明确标记样例，非真实模型推理）。
+
+**启动方式**：
+- 方式一（一键托管）：`python members/m6_deploy/server.py` → 打开 `http://127.0.0.1:5000`
+- 方式二（完全分离）：`python -m http.server 8080 -d frontend` → 打开 `http://127.0.0.1:8080`（可附 `?api=http://<后端IP>:5000`）
+
+### 5.2 可选 `webui.py`（Gradio 调试前端，纯 HTTP 调 Flask）
+
+> 如需保留 Gradio 界面进行调试对照，**先启动 `python members/m6_deploy/server.py`，再启动 `python members/m6_deploy/webui.py`！** `webui.py` 不重复加载第二份模型显存，直接通过 `requests` 请求 `http://127.0.0.1:5000/api/detect` 与 `/api/detect/video`。
 
 ```python
 # webui.py — 启动: 先运行 python server.py，再运行 python webui.py (访问 http://localhost:7860)
@@ -572,15 +635,18 @@ git add members/m6_deploy/ weights/scene_night_best.pt
 git commit -m "feat(m6): add night model, flask server and gradio webui"
 git push -u origin feat/m6-deploy
 ```
-2. **Day 4 组长把 6 个分支 PR 全合并入 `main` 后**，在 **最终演示电脑** 上执行 4 行命令直接开跑：
+2. **Day 4 组长把 6 个分支 PR 全合并入 `main` 后**，在 **最终演示电脑** 上直接拉取开跑：
 ```bash
-git clone https://gitee.com/<你们的组账号>/ridesense.git
+git clone https://gitee.com/my531654994/ridesense.git
 cd ridesense
 pip install -r requirements.txt
 # 仅需把 members/m6_deploy/server.py 中的 USE_MOCK_WEIGHTS 改为 False（建议直接提交到 main）
 ```
 3. 按 `成员 2` 的实际交付分辨率核对 `SCENE_IMGSZ["riding"]`（交 `C2` 留 `960`，交 `C1/C3` 改 `640`）；若 `成员 5` 导出了 `.onnx`，直接把 `WEIGHT_PATHS` 对应后缀改为 `.onnx`；
-4. **启动顺序**：先终端 1 跑 `python members/m6_deploy/server.py`（5000 端口），再终端 2 跑 `python members/m6_deploy/webui.py`（7860 端口），逐个场景测试图片与视频！
+4. **启动方式**：
+   - 主推一键启动：运行 `python members/m6_deploy/server.py`（5000 端口），浏览器直接打开 `http://127.0.0.1:5000` 使用独立 Web 监测控制台（`frontend/`）；
+   - 如需前后端完全分离：另开终端运行 `python -m http.server 8080 -d frontend`（访问 `http://127.0.0.1:8080`，支持 `?api=http://<后端IP>:5000`）；
+   - （可选）Gradio 调试台：另开终端运行 `python members/m6_deploy/webui.py`（7860 端口）。
 
 ### 6.2 3 段 1080P 校园实拍演示视频建议（各 15~20 秒）
 1. `demo_elevator.mp4`：推电动车走进教学楼/宿舍门厅（最好带 1 辆普通自行车做对照，展示精准区分）；
@@ -595,4 +661,4 @@ pip install -r requirements.txt
 ---
 
 ## 七、2 分钟答辩讲稿模板
-> “我负责**夜间暗光专版模型训练**以及**Flask + Gradio 系统总集成演示**。监控在夜间低照度下对比度骤降，纯白天训练的模型极易漏检。我在独立电动车数据上通过 Gamma 压暗和传感器噪点模拟构建了 30% 暗光训练集和统一夜间测试集，实测 N2 混合模型在夜间测试集 `mAP@0.5` 较纯白天 N1 提升了 **+X%**。工程侧我采用了前后端解耦设计，通过 Mock 占位机制实现了全组并行开发，最终将 4 大检测场景与成员 4 的二级复核模块统一整合为标准 Flask RESTful JSON 接口和交互式 Gradio WebUI，接下来为大家现场演示接口返回与 1080P 视频检测效果。”
+> “我负责**夜间暗光专版模型训练**以及**Flask API 与独立前端控制台系统集成演示**。监控在夜间低照度下对比度骤降，纯白天训练的模型极易漏检。我在独立电动车数据上通过 Gamma 压暗和传感器噪点模拟构建了 30% 暗光训练集和统一夜间测试集，实测 N2 混合模型在夜间测试集 `mAP@0.5` 较纯白天 N1 提升了 **+X%**。工程侧我采用了前后端解耦设计，通过 Mock 占位机制实现了全组并行开发，最终将 4 大检测场景与成员 4 的二级复核模块统一整合为标准 Flask RESTful JSON 接口与零依赖 Web 监测控制台（同时兼容可选 Gradio 调试台），接下来为大家现场演示接口返回与 1080P 视频检测效果。”

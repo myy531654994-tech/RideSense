@@ -1,6 +1,6 @@
 # 驭见（RideSense）— 电动自行车全场景安全智能监测系统（极简 7 天 6 人并行版）
 
-> **核心策略**：零改 YOLO 底层源码 + 100% 现成 YOLO 格式公开数据集 + Mock 占位解耦 + Gradio 纯前端 HTTP 调用 Flask（单份显存加载）。  
+> **核心策略**：零改 YOLO 底层源码 + 100% 现成 YOLO 格式公开数据集 + Mock 占位解耦 + 独立监测控制台前端（`frontend/`）与可选 Gradio 均通过 HTTP 调用 Flask RESTful API（单份显存加载）。  
 > **算力环境**：本地 NVIDIA GPU（有独显优先）或百度飞桨 AI Studio **Tesla V100（16GB / 32GB，Volta 架构 `sm_70`）**
 
 ---
@@ -81,7 +81,7 @@ ridesense/                          # 仓库根目录
 | **成员 3** | `feat/m3-fire` | `members/m3_fire/` | `weights/scene_b_best.pt` | 明火烟雾消防检测（`B1` 无负样本 vs `B2` +20% 负样本保色相） |
 | **成员 4** | `feat/m4-verify` | `members/m4_verify/` | `weights/stage2_cls_best.pt` | 二级误报复核分类（`yolo26n/s-cls`）+ 零样本双载判定（`yolo26n-pose`） |
 | **成员 5** | `feat/m5-bench` | `members/m5_bench/` | `weights/bench_v26n_fp16.onnx` | 5 代 YOLO 横评、FP16 ONNX 导出测速与帕累托图 |
-| **成员 6** | `feat/m6-deploy` | `members/m6_deploy/` | `weights/scene_night_best.pt` | 夜间暗光专版（`N1` vs `N2`）+ Flask & Gradio 双端部署 |
+| **成员 6** | `feat/m6-deploy` | `members/m6_deploy/` | `weights/scene_night_best.pt` | 夜间暗光专版（`N1` vs `N2`）+ Flask API、独立前端控制台（`frontend/`）与可选 Gradio 部署 |
 
 ---
 
@@ -128,11 +128,11 @@ python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_
 
 ### 3.3 启动服务
 
-**方式一：一键启动（Flask 同时托管 `frontend/` 大屏，推荐）**
+**方式一：一键启动（Flask 同时托管 `frontend/` 监测控制台，推荐）**
 
 ```bash
 # 终端 1：启动 Flask 推理服务（默认端口 5000）
-# 启动后直接打开 http://127.0.0.1:5000 即可进入「驭见 · RideSense 安防监测指挥大屏」
+# 启动后直接打开 http://127.0.0.1:5000 即可进入「RideSense · 电动自行车安全监测控制台」
 # 注：Day 1~3 默认 USE_MOCK_WEIGHTS = True（使用 yolo26n.pt 占位跑通接口），
 #     Day 4 收齐全组权重后在 members/m6_deploy/server.py 中改为 False。
 python members/m6_deploy/server.py
@@ -144,7 +144,7 @@ python members/m6_deploy/server.py
 # 另起静态服务托管独立 frontend/（访问 http://127.0.0.1:8080，默认跨域请求 :5000）
 python -m http.server 8080 -d frontend
 # 若后端在远端服务器，打开：http://127.0.0.1:8080/?api=http://<后端IP>:5000
-# 仅预览界面动效时，也可直接双击 frontend/index.html 并点击右上角「离线演示模式」
+# 仅预览界面时，也可直接双击 frontend/index.html 并点击右上角「离线样例」
 ```
 
 **（可选）Gradio 调试前端**
@@ -161,9 +161,11 @@ python members/m6_deploy/webui.py   # 默认端口 7860，纯 HTTP 调 Flask
 
 | 路由 | 方法 | 核心入参 | 说明 |
 | :--- | :---: | :--- | :--- |
+| `/` | `GET` | 无 | 托管 `frontend/index.html` 监测控制台（并由 `/css/*`、`/js/*` 提供静态资源） |
 | `/api/health` | `GET` | 无 | 健康检查，返回 `mock_mode`、`verify_enabled` 及各场景权重与后端类型 |
 | `/api/detect` | `POST` | `file`（或 JSON `image_base64`）, `scene`, `conf`, `verify`, `return_image` | 单图推理，返回统一 `detections[]` 与 `alerts[]` |
-| `/api/detect/video` | `POST` | `file` (MP4), `scene`, `conf`, `verify` | 视频逐帧推理并返回输出路径与平均 FPS |
+| `/api/detect/video` | `POST` | `file` (MP4), `scene`, `conf`, `verify` | 视频逐帧推理并返回 `output_video_path`、`output_video_url` 与平均 FPS |
+| `/api/videos/<filename>` | `GET` | 文件名 | 流式返回 `demo_videos/` 下生成的输出视频供浏览器播放 |
 
 | Flask 场景名 | 挂载权重 | 类别映射 (`id -> name / level`) | 默认 `imgsz` | 附加能力 |
 | :---: | :--- | :--- | :---: | :--- |

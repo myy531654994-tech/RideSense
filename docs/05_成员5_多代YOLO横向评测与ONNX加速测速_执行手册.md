@@ -21,7 +21,7 @@
 ### 1.3 个人 7 天节奏表
 | 天数 | 今日任务 | 当天产出 |
 | :---: | :--- | :--- |
-| **Day 1** | 搭 V100 环境（含禁 FlashAttention）+ 下 ~1,000 张现成基准集 | `configs/bench_data.yaml` + 验证环境 |
+| **Day 1** | 搭 GPU 环境（V100 须关 FlashAttention）+ 下 ~1,000 张现成基准集 | `members/m5_bench/bench_data.yaml` + 验证环境 |
 | **Day 2** | 依次跑完 5 个官方模型的公平对比训练（合计约 60~90 分钟） | 5 组权重与评估指标 |
 | **Day 3** | 写好 `export_and_bench.py` 与 `plot_pareto.py` 出高清帕累托图 | 基准表 + 帕累托散点图 |
 | **Day 4** | **30 分钟联调日**：一键批量导出成员 1/2/3/6 的 `.pt` 为 FP16 ONNX 并测速 | 全组生产 FPS 实测表 |
@@ -36,22 +36,28 @@
 > **你的专属文件夹**：`members/m5_bench/`（只改这里 + `weights/bench_v26n_fp16.onnx`，合并零冲突！）
 
 ```bash
-git clone https://gitee.com/<你们的组账号>/ridesense.git
+# 拉取已初始化仓库（members/m5_bench/ 初始脚本、train_v12.py 与 YAML 已预置）
+git clone https://gitee.com/my531654994/ridesense.git
 cd ridesense
 git checkout -b feat/m5-bench
 
 mkdir -p members/m5_bench/report datasets/bench_data results/m5
 
+# 安装依赖（二选一）
+# 环境 A：飞桨 AI Studio V100（务必选 PyTorch GPU 镜像）
 pip install -r requirements.txt
+# 环境 B：本地有 NVIDIA GPU（先装 CUDA 版 PyTorch）
+# pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+# pip install -r requirements.txt
 
-# ★ 极其关键！Tesla V100 是 Volta (sm_70) 架构，不支持 FlashAttention-2 (需 Ampere sm_80+)
-# 跑 YOLO12 前必须加上下面两行，否则直接报错或 OOM！
+# ★ 极其关键！Tesla V100 (Volta sm_70) / RTX 20 系不支持 FlashAttention-2 (需 Ampere sm_80+)
+# 在上述显卡跑 YOLO12 前必须加上下面两行（RTX 30/40 系原生支持）
 export TORCH_BACKENDS_CUDA_ENABLE_FLASH_SDP=0
 export ULTRALYTICS_FLASH_ATTN=0
 
-python -c "import torch, ultralytics; print('CUDA:', torch.cuda.is_available(), '| CC:', torch.cuda.get_device_capability(0), '| Ultralytics:', ultralytics.__version__)"
+python -c "import torch, ultralytics; print('CUDA:', torch.cuda.is_available(), '| CC:', torch.cuda.get_device_capability(0) if torch.cuda.is_available() else 'CPU', '| Ultralytics:', ultralytics.__version__)"
 ```
-预期 `CC: (7, 0)` 即 Tesla V100 Volta 架构。> 之后的命令均在**仓库根目录 `ridesense/`** 下执行。
+预期 `CC: (7, 0)` 即 Tesla V100 Volta 架构。> 之后的命令均在**仓库根目录 `ridesense/`** 下执行。**重要口径：5 个模型横评与 Day 4 全组权重 FPS 测速必须全部固定在同一张 GPU 上完成，并在汇总表与 PPT 中注明实测硬件型号。**
 
 ---
 
@@ -175,7 +181,7 @@ if __name__ == "__main__":
 
 拷贝轻量化基准 ONNX 到交付路径：
 ```bash
-python export_and_bench.py results/m5/V26n/weights/best.pt 640
+python members/m5_bench/export_and_bench.py results/m5/V26n/weights/best.pt 640
 cp results/m5/V26n/weights/best.onnx weights/bench_v26n_fp16.onnx
 ```
 
