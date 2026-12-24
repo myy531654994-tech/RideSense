@@ -1,4 +1,4 @@
-# 驭见（RideSense）— 电动自行车全场景安全智能监测系统（极简 7 天 6 人并行版）
+# 驭见（RideSense）— 电动自行车全场景安全智能监测系统
 
 > **核心策略**：零改 YOLO 底层源码 + 100% 现成 YOLO 格式公开数据集 + Mock 占位解耦 + 独立监测控制台前端（`frontend/`）与可选 Gradio 均通过 HTTP 调用 Flask RESTful API（单份显存加载）。  
 > **算力环境**：本地 NVIDIA GPU（有独显优先）或百度飞桨 AI Studio **Tesla V100（16GB / 32GB，Volta 架构 `sm_70`）**
