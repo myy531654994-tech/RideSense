@@ -1,5 +1,6 @@
 # 数据集与训练中间产物（严禁推送，避免超出 Gitee 100MB 单文件限制）
 datasets/
+.roboflow_key.txt
 results/
 runs/
 last.pt

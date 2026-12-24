@@ -152,6 +152,15 @@ def get_status() -> Dict[str, Any]:
     }
 
 
+def get_verify_status() -> Dict[str, bool]:
+    """兼容成员 6 server.py 的本地资产可用性查询接口（不触发下载或加载）。"""
+    st = get_status()
+    return {
+        "classifier_available": bool(st["classifier"]["weight_exists"]),
+        "pose_available": bool(st["pose"]["local_weight_exists"]),
+    }
+
+
 # ---------------------------------------------------------------------------
 # 二级火情/烟雾 ROI 复核
 # ---------------------------------------------------------------------------

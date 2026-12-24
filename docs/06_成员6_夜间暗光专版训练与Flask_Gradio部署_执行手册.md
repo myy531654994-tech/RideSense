@@ -3,7 +3,7 @@
 > **你的角色**：夜间低照度专版模型训练负责人 + `Flask (JSON API)`、独立 Web 监测控制台（`frontend/`）与可选 `Gradio (WebUI)` 系统总集成及答辩演示负责人  
 > **核心理念**：**Day 1 立刻独立开工，完全不用等任何人！**  
 > - **训练解耦**：自己下 ~800~1,000 张电动车图 + 脚本生成暗光图，直接从官方 `yolo26s.pt` 起步跑 `N1 vs N2`；  
-> - **部署解耦**：`server.py` 与 `frontend/` 内置 **`USE_MOCK_WEIGHTS = True`** 开关及「离线样例」预览，Day 1 当天用 `yolo26n.pt` 占位就把接口、JSON、视频流和前端控制台全部跑通测好；Day 4 大家权重放进 `weights/` 后**改一行 `False` 10 分钟合体！**  
+> - **部署解耦**：`server.py` 通过 `RIDESENSE_MODE=mock|real` 切换模式，Mock 不加载模型，真实模式要求四个场景权重齐全；独立前端保留明确标记的离线样例。
 > **最终交货**：`weights/scene_night_best.pt` + `frontend/` + `server.py` + 可选 `webui.py` + N1/N2 夜间对比图 + 3 段 1080P 离线演示视频兜底。
 
 ---
@@ -21,10 +21,10 @@
 ### 1.2 个人 7 天节奏表
 | 天数 | 今日任务 | 当天产出 |
 | :---: | :--- | :--- |
-| **Day 1** | 搭 GPU 环境 + 下 ~800~1,000 张电动车图 + 用 **`USE_MOCK_WEIGHTS=True` 跑通 `server.py` 与 `frontend/`!** | 控制台 Demo 跑通截图 |
+| **Day 1** | 搭 GPU 环境 + 下 ~800~1,000 张电动车图 + 用 **`RIDESENSE_MODE=mock` 跑通 `server.py` 与 `frontend/`!** | 控制台 Demo 跑通截图 |
 | **Day 2** | 跑 `make_night.py` 生成暗光训练集与夜间测试集 + 跑 `N1` vs `N2`（约 30 分钟） | `weights/scene_night_best.pt` |
 | **Day 3** | 跑夜间测试集评测出对比图 + 校园实拍 3 段 1080P 演示视频（入梯/头盔/夜间） | 暗光对比表 + 3 段素材视频 |
-| **Day 4** | **30 分钟联调日**：收齐全组权重放 `weights/`，把 `USE_MOCK_WEIGHTS` 改为 **`False`** 测通！ | 全系统端到端真实运行 |
+| **Day 4** | **30 分钟联调日**：收齐全组权重放 `weights/`，用 `RIDESENSE_MODE=real` 启动并联调！ | 全系统端到端真实运行 |
 | **Day 5~6** | 把 3 段 1080P 视频跑出带框结果视频存盘兜底 + 写 2 分钟讲稿 | 演示录屏 + PPT P15~P18 |
 | **Day 7** | 现场预热模型并完成答辩演示（断网也有离线视频兜底） | 圆满交付 |
 
@@ -60,7 +60,8 @@ python -c "import torch, flask, gradio, requests, ultralytics; print('CUDA:', to
 
 ### 3.1 获取原料（约 800~1,000 张现成 YOLO 格式电动车图，不等成员 1！）
 - 打开 **Roboflow Universe** 搜索 `electric bicycle` 或 `ebike`，导出一份 `YOLOv8` 格式小数据集（~800~1,000 张，类别若有多余按自己需要保留 `0: ebike, 1: bicycle`）；
-- *(加分推荐)*：手机在校园**晚上/楼道/地下车库**随手拍 20~30 张真实暗光电动车图（哪怕不参与训练，用来做真实夜间演示对比也极其震撼！）。
+- **真实夜间测试集**：另拍约 **100~200 张**校园夜间图，覆盖路灯、楼道、车库等光照条件；按视频或拍摄地点分组，整组留作测试，不能把相邻帧拆进训练集。按 YOLO 格式放入 `datasets/scene_night/images/test_real/` 和 `labels/test_real/`，只用于最终真实夜间评测。
+- `train`、`val`、`test` 中每张图片都要有同名 YOLO `.txt`；有意作为纯负样本的图像创建空 `.txt`。当 `test_real` 目录存在时也会检查其标签。`make_night.py` 遇到缺失标签会报出数量与文件名示例并停止，避免将漏标图片当作背景；生成前会原子写入清单，意外中断后再次运行可清理已生成的部分文件并继续。
 
 ### 3.2 一键生成暗光训练增广图 + 独立夜间测试集脚本（`make_night.py`）
 脚本自动把 `train` 的 30% 随机生成 **Gamma 压暗 + 轻度夜间噪点** 版本（`train_night.txt`），同时把 **`test` 集全部压暗一份成 `test_night`**（确保 `N1` 和 `N2` 在同一份夜间低照度测试集上公平决胜负！）：
@@ -171,21 +172,25 @@ yolo detect train model=yolo26s.pt data=members/m6_deploy/scene_night_n2.yaml ep
 yolo detect val model=results/m6/N1_day_only/weights/best.pt  data=members/m6_deploy/scene_night_n2.yaml split=test imgsz=640 device=0 project=results/m6 name=eval_N1_night
 yolo detect val model=results/m6/N2_night_mix/weights/best.pt data=members/m6_deploy/scene_night_n2.yaml split=test imgsz=640 device=0 project=results/m6 name=eval_N2_night
 
+# 再在独立真实夜间测试集上评测（与合成压暗结果分开汇报）
+yolo detect val model=results/m6/N1_day_only/weights/best.pt  data=members/m6_deploy/scene_night_real.yaml split=test imgsz=640 device=0 project=results/m6 name=eval_N1_real_night
+yolo detect val model=results/m6/N2_night_mix/weights/best.pt data=members/m6_deploy/scene_night_real.yaml split=test imgsz=640 device=0 project=results/m6 name=eval_N2_real_night
+
 cp results/m6/N2_night_mix/weights/best.pt weights/scene_night_best.pt
 ```
 
 ### 夜间对比回填表
-| 实验组 | 训练集构成 | 白天 `val` `mAP@0.5` | **夜间 `test_night` `mAP@0.5`** | 夜间 `Recall` |
+| 实验组 | 训练集构成 | 白天 `val` `mAP@0.5` | 合成 `test_night` `mAP@0.5` | **真实 `test_real` `mAP@0.5` / Recall** |
 | :---: | :--- | :---: | :---: | :---: |
-| **N1** | 纯白天原图 | _待填_ | _待填_ | _待填_ |
-| **N2** | 白天原图 + **30% 暗光压暗/噪点图** | _待填（保持接近）_ | _待填（大幅涨点）_ | _待填_ |
+| **N1** | 纯白天原图 | _待填_ | _待填_ | _待填 / 待填_ |
+| **N2** | 白天原图 + **30% 暗光压暗/噪点图** | _待填_ | _待填_ | _待填 / 待填_ |
 
 ---
 
-## 四、Step 3：Flask 整合接口总规范 & 完整 `server.py`
+## 四、Step 3：Flask 整合接口契约与部署模式
 
 > **架构升级**：全组所有检测、二级复核、ONNX 加速和夜间专版模型**全部收口到 Flask `server.py`（默认端口 `5000`）**；独立前端控制台 `frontend/`（默认由 Flask `:5000` 托管，也可脱离 Flask 单独跑在 `:8080`）和可选 `webui.py`（Gradio `:7860`）均通过 HTTP 调用 Flask 接口，真正做到**前后端解耦 + 单份显存加载**！  
-> **零等待开发**：保持 `USE_MOCK_WEIGHTS = True`，Day 1 启动就能跑通接口测 `curl`；Day 4 收齐权重后把 **`USE_MOCK_WEIGHTS` 改成 `False`** 即刻切换为全组真实权重！
+> **零等待开发**：用 `RIDESENSE_MODE=mock` 离线跑通接口；收齐权重后用 `RIDESENSE_MODE=real` 启动真实推理。Mock 模式不加载模型并返回空检测结果，响应明确标记 `mock_mode=true`。
 
 ### 4.1 全组统一 Flask 路由总表（与成员 1~5 手册完全一致）
 
@@ -194,12 +199,12 @@ cp results/m6/N2_night_mix/weights/best.pt weights/scene_night_best.pt
 | `/` | `GET` | 无 | 托管 `frontend/index.html` 浅色工业视觉监测控制台 |
 | `/css/<filename>` | `GET` | 文件名 | 返回 `frontend/css/` 静态样式文件 |
 | `/js/<filename>` | `GET` | 文件名 | 返回 `frontend/js/` 静态脚本文件 |
-| `/api/health` | `GET` | 无 | `code`, `status`, `mock_mode`, `verify_enabled`, `scenes`（每场景含 `model_file`, `backend`, `imgsz`） |
+| `/api/health` | `GET` | 无 | `code`, `status`, `mock_mode`, `verify_enabled`, `verify_capabilities`, `scenes`（每场景含 `model_file`, `backend`, `imgsz`） |
 | `/api/detect` | `POST` | `file`（或 JSON `image_base64`）, `scene` (`elevator`/`night`/`fire`/`riding`), `conf`, `verify`, `return_image` | `code`, `message`, `mock_mode`, `scene`, `model_file`, `imgsz`, `inference_ms`, `fps_estimate`, `detections[]`, `alerts[]`, 可选 `annotated_image_base64` |
-| `/api/detect/video` | `POST` | `file` (MP4), `scene`, `conf`, `verify` | `code`, `message`, `scene`, `model_file`, `total_frames`, `avg_inference_ms`, `avg_fps`, `alerts_count`, `alerts[]`, `output_video_path`, `output_video_url` |
+| `/api/detect/video` | `POST` | `file` (MP4), `scene`, `conf`, `verify` | `alerts_count` 为全量告警计数，`alerts[]` 最多返回 30 条明细；上传临时文件请求结束即删除，成功输出默认保留 24 小时并在后续视频请求时清理 |
 | `/api/videos/<filename>` | `GET` | 文件名 | 流式返回 `demo_videos/` 下生成的输出视频供浏览器播放（支持 `conditional=True`） |
 
-**错误码约定**：`200` 成功 / `400` 参数或文件错误 / `500` 推理引擎异常。
+**错误码约定**：`200` 成功 / `400` 参数或文件错误 / `403` 客户端 IP 未获准 / `500` 推理引擎异常 / `503` 请求的复核能力缺少本地权重。
 
 **你的专属场景 JSON 示例（`scene=night`）**：
 ```json
@@ -221,282 +226,31 @@ cp results/m6/N2_night_mix/weights/best.pt weights/scene_night_best.pt
 }
 ```
 
-### 4.2 完整 `members/m6_deploy/server.py`（`ROOT_DIR` 锚定，支持 `git clone` 直接运行！）
+### 4.2 Flask 服务模式与复核资产
 
-```python
-# members/m6_deploy/server.py — 启动: python members/m6_deploy/server.py (默认端口 5000)
-import base64
-import sys
-import threading
-import time
-import uuid
-from pathlib import Path
-import cv2
-import numpy as np
-from flask import Flask, jsonify, request, send_from_directory
-from flask_cors import CORS
-from ultralytics import YOLO
+实现源码以 [`members/m6_deploy/server.py`](../members/m6_deploy/server.py) 为准，避免文档内复制的旧代码与仓库实现分叉。
 
-# ★ 锚定 Gitee 仓库根目录，不管在哪个子目录启动都不会报路径错！
-ROOT_DIR = Path(__file__).resolve().parents[2]
-FRONTEND_DIR = ROOT_DIR / "frontend"
-if str(ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(ROOT_DIR))
+```powershell
+# 离线 Mock 联调：不加载模型，响应标记 mock_mode=true
+$env:RIDESENSE_MODE = "mock"
+python members/m6_deploy/server.py
 
-# ★ 并行开发开关: Day 1~3 保持 True 占位开发; Day 4 合并 main 后改成 False
-USE_MOCK_WEIGHTS = True
+# 真实推理：四个场景权重必须全部存在，否则服务启动时报出缺失路径
+$env:RIDESENSE_MODE = "real"
+python members/m6_deploy/server.py
+```
 
-app = Flask(__name__)
-CORS(app)
-app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 限制上传 100MB
+`GET /api/health` 返回 `verify_capabilities`，分别说明消防分类复核和双载姿态复核是否可用。成员4复核模型只从本地 `weights/` 加载：`weights/stage2_cls_best.pt` 与 `weights/yolo26n-pose.pt`。资产缺失时服务仍可启动，但对应场景调用 `verify=true` 会返回 HTTP `503`，不会联网下载或静默跳过复核。
 
-# 自动支持 .pt 或成员 5 导出的 .onnx，替换路径即可零改业务代码加速！
-WEIGHT_PATHS = {
-    "elevator": "weights/scene_a_best.pt",      # 成员1: 0=ebike, 1=bicycle
-    "night":    "weights/scene_night_best.pt",  # 成员6: 0=ebike, 1=bicycle
-    "fire":     "weights/scene_b_best.pt",      # 成员3: 0=fire, 1=smoke
-    "riding":   "weights/scene_c_best.pt",      # 成员2: 0=helmet, 1=no_helmet
-}
-SCENE_IMGSZ = {"elevator": 640, "night": 640, "fire": 640, "riding": 960}
-CLASS_MAP = {
-    "elevator": {0: ("ebike", "P1"), 1: ("bicycle", "INFO")},
-    "night":    {0: ("ebike", "P1"), 1: ("bicycle", "INFO")},
-    "fire":     {0: ("fire", "P0"),  1: ("smoke", "P0")},
-    "riding":   {0: ("helmet", "INFO"), 1: ("no_helmet", "P2")},
-}
-ALERT_DESC = {
-    "ebike": "检测到电动自行车违规进入电梯/楼道区域",
-    "fire": "检测到明火核心区域",
-    "smoke": "检测到疑似烟雾扩散",
-    "no_helmet": "检测到骑行者未佩戴安全头盔",
-}
+消防复核过滤后的框也会从单图标注图和视频输出画面中移除，保证画面与 JSON 告警一致。输出视频保留小时数可通过 `RIDESENSE_VIDEO_RETENTION_HOURS` 调整，默认 24 小时。
 
-CUDA_LOCK = threading.Lock()  # 防止并发 HTTP 请求触发 CUDA 上下文冲突
+服务默认只监听 `127.0.0.1`，API 默认只接受本机请求。只有确实需要异机前端访问时，才将 `RIDESENSE_HOST` 设为 `0.0.0.0`，并通过 `RIDESENSE_ALLOWED_CLIENTS` 配置获准的前端电脑 IP、通过 `RIDESENSE_CORS_ORIGINS` 配置精确页面来源。CORS 是浏览器来源限制，客户端 IP 白名单才会拒绝其他 API 请求。
 
-
-def load_models():
-    loaded, meta = {}, {}
-    for scene, rel_path in WEIGHT_PATHS.items():
-        abs_path = ROOT_DIR / rel_path
-        if not USE_MOCK_WEIGHTS and abs_path.exists():
-            is_onnx = rel_path.lower().endswith(".onnx")
-            loaded[scene] = YOLO(str(abs_path), task="detect") if is_onnx else YOLO(str(abs_path))
-            meta[scene] = {"model_file": rel_path, "backend": "onnx" if is_onnx else "pytorch", "imgsz": SCENE_IMGSZ.get(scene, 640)}
-            print(f"[已加载真实权重] {scene} -> {abs_path} ({meta[scene]['backend']})")
-        else:
-            loaded[scene] = YOLO("yolo26n.pt")
-            meta[scene] = {"model_file": "yolo26n.pt", "backend": "pytorch_mock", "imgsz": 640}
-            print(f"[Mock 占位模式]   {scene} -> yolo26n.pt")
-    return loaded, meta
-
-
-MODELS, MODEL_META = load_models()
-
-# 自动挂载成员 4 的 members/m4_verify/verify.py（未合并时自动降级，绝不报错阻塞）
-try:
-    from members.m4_verify.verify import verify_roi, count_riders
-    HAS_VERIFY = True
-except ImportError:
-    HAS_VERIFY = False
-
-
-def decode_image_from_request():
-    """同时支持 multipart/form-data (file) 和 application/json (image_base64)"""
-    if "file" in request.files:
-        raw = request.files["file"].read()
-    elif request.is_json and request.json.get("image_base64"):
-        b64 = request.json["image_base64"]
-        if "," in b64:
-            b64 = b64.split(",", 1)[1]
-        raw = base64.b64decode(b64)
-    else:
-        return None
-    return cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
-
-
-def run_frame_inference(img_bgr, scene: str, conf: float, enable_verify: bool):
-    imgsz = MODEL_META[scene]["imgsz"]
-    with CUDA_LOCK:
-        t0 = time.perf_counter()
-        res = MODELS[scene].predict(img_bgr, imgsz=imgsz, conf=conf, verbose=False)[0]
-        ms = (time.perf_counter() - t0) * 1000.0
-
-    detections, alerts = [], []
-    h_img, w_img = img_bgr.shape[:2]
-    for box in res.boxes:
-        cid = int(box.cls[0])
-        score = round(float(box.conf[0]), 3)
-        xyxy = [round(float(v), 1) for v in box.xyxy[0].tolist()]
-        cname, level = (res.names[cid], "INFO") if USE_MOCK_WEIGHTS else CLASS_MAP[scene].get(cid, (str(cid), "INFO"))
-        item = {"class_id": cid, "class_name": cname, "confidence": score, "bbox_xyxy": xyxy, "level": level}
-
-        if enable_verify and HAS_VERIFY and not USE_MOCK_WEIGHTS:
-            if scene == "fire":
-                x1, y1 = max(int(xyxy[0]), 0), max(int(xyxy[1]), 0)
-                x2, y2 = min(int(xyxy[2]), w_img), min(int(xyxy[3]), h_img)
-                is_real, vscore = verify_roi(img_bgr[y1:y2, x1:x2])
-                item["verified"], item["verify_score"] = is_real, vscore
-                if not is_real:
-                    continue  # 拦截误报!
-            elif scene in ("elevator", "night") and cname == "ebike":
-                rc = count_riders(xyxy, img_bgr)
-                item["riders_count"] = rc
-                if rc >= 2:
-                    alerts.append({
-                        "level": "P2",
-                        "type": "double_riding",
-                        "confidence": score,
-                        "description": f"检测到电动自行车违规双载（{rc} 人）",
-                    })
-
-        detections.append(item)
-        if level in ("P0", "P1", "P2"):
-            desc = ALERT_DESC.get(cname, f"检测到 {cname}")
-            if item.get("verified"):
-                desc += "（经二级复核确认）"
-            alerts.append({"level": level, "type": f"{cname}_detected", "confidence": score, "description": desc})
-    return res, detections, alerts, ms, imgsz
-
-
-def _create_video_writer(out_path: Path, fps_in: float, size: tuple[int, int]):
-    """优先尝试浏览器原生兼容的 H.264 编码，不可用时回退到 mp4v。"""
-    for fourcc_str in ("avc1", "H264", "mp4v"):
-        writer = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*fourcc_str), fps_in, size)
-        if writer.isOpened():
-            return writer
-        writer.release()
-    return cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), fps_in, size)
-
-
-@app.get("/")
-def dashboard():
-    return send_from_directory(str(FRONTEND_DIR), "index.html")
-
-
-@app.get("/css/<path:filename>")
-def frontend_css(filename: str):
-    return send_from_directory(str(FRONTEND_DIR / "css"), filename)
-
-
-@app.get("/js/<path:filename>")
-def frontend_js(filename: str):
-    return send_from_directory(str(FRONTEND_DIR / "js"), filename)
-
-
-@app.get("/api/videos/<path:filename>")
-def serve_video(filename: str):
-    return send_from_directory(str(ROOT_DIR / "demo_videos"), filename, conditional=True)
-
-
-@app.get("/api/health")
-def health():
-    return jsonify({
-        "code": 200,
-        "status": "ok",
-        "mock_mode": USE_MOCK_WEIGHTS,
-        "verify_enabled": HAS_VERIFY,
-        "scenes": MODEL_META,
-    })
-
-
-@app.post("/api/detect")
-def detect():
-    params = request.get_json(silent=True) or request.form
-    scene = params.get("scene", "elevator")
-    if scene not in MODELS:
-        return jsonify({"code": 400, "message": f"非法场景 {scene}，可选 {list(MODELS.keys())}"}), 400
-    try:
-        conf = float(params.get("conf", 0.35))
-        assert 0.10 <= conf <= 0.90
-    except Exception:
-        return jsonify({"code": 400, "message": "conf 必须在 0.10~0.90 之间"}), 400
-
-    enable_verify = str(params.get("verify", "false")).lower() == "true"
-    return_image = str(params.get("return_image", "false")).lower() == "true"
-
-    try:
-        img = decode_image_from_request()
-        if img is None:
-            return jsonify({"code": 400, "message": "图片缺失或解码失败"}), 400
-        res, detections, alerts, ms, imgsz = run_frame_inference(img, scene, conf, enable_verify)
-        resp = {
-            "code": 200,
-            "message": "success",
-            "mock_mode": USE_MOCK_WEIGHTS,
-            "scene": scene,
-            "model_file": MODEL_META[scene]["model_file"],
-            "imgsz": imgsz,
-            "inference_ms": round(ms, 2),
-            "fps_estimate": round(1000.0 / max(ms, 0.1), 1),
-            "detections": detections,
-            "alerts": alerts,
-        }
-        if return_image:
-            plotted_bgr = res.plot()
-            ok, buf = cv2.imencode(".jpg", plotted_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
-            if ok:
-                resp["annotated_image_base64"] = "data:image/jpeg;base64," + base64.b64encode(buf).decode()
-        return jsonify(resp)
-    except Exception as exc:
-        return jsonify({"code": 500, "message": f"推理服务异常: {exc}"}), 500
-
-
-@app.post("/api/detect/video")
-def detect_video():
-    scene = request.form.get("scene", "elevator")
-    conf = float(request.form.get("conf", 0.35))
-    enable_verify = request.form.get("verify", "false").lower() == "true"
-    if scene not in MODELS or "file" not in request.files:
-        return jsonify({"code": 400, "message": "参数错误或缺少视频 file"}), 400
-
-    try:
-        job_id = uuid.uuid4().hex[:8]
-        vid_dir = ROOT_DIR / "demo_videos"
-        vid_dir.mkdir(exist_ok=True)
-        in_path = vid_dir / f"in_{job_id}.mp4"
-        out_path = vid_dir / f"out_{scene}_{job_id}.mp4"
-        request.files["file"].save(str(in_path))
-
-        cap = cv2.VideoCapture(str(in_path))
-        fps_in = cap.get(cv2.CAP_PROP_FPS) or 25.0
-        w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        writer = _create_video_writer(out_path, fps_in, (w, h))
-
-        frames, total_ms, all_alerts = 0, 0.0, []
-        while True:
-            ok, frame = cap.read()
-            if not ok:
-                break
-            res, _, alerts, ms, _ = run_frame_inference(frame, scene, conf, enable_verify)
-            total_ms += ms
-            writer.write(res.plot())
-            for a in alerts[:2]:
-                all_alerts.append({"frame": frames, **a})
-            frames += 1
-        cap.release()
-        writer.release()
-
-        avg_ms = total_ms / max(frames, 1)
-        return jsonify({
-            "code": 200,
-            "message": "success",
-            "scene": scene,
-            "model_file": MODEL_META[scene]["model_file"],
-            "total_frames": frames,
-            "avg_inference_ms": round(avg_ms, 2),
-            "avg_fps": round(1000.0 / max(avg_ms, 0.1), 1),
-            "alerts_count": len(all_alerts),
-            "alerts": all_alerts[:30],  # 仅返前 30 条示例防报文过大
-            "output_video_path": out_path.resolve().as_posix(),
-            "output_video_url": f"/api/videos/{out_path.name}",
-        })
-    except Exception as exc:
-        return jsonify({"code": 500, "message": f"视频推理异常: {exc}"}), 500
-
-
-if __name__ == "__main__":
-    print("RideSense 安防指挥大屏: http://127.0.0.1:5000")
-    app.run(host="0.0.0.0", port=5000, debug=False, threaded=True)
+```powershell
+$env:RIDESENSE_HOST = "0.0.0.0"
+$env:RIDESENSE_ALLOWED_CLIENTS = "127.0.0.1,::1,192.168.1.25"
+$env:RIDESENSE_CORS_ORIGINS = "http://192.168.1.25:8080"
+python members/m6_deploy/server.py
 ```
 
 ### 自测 Flask 接口（新开终端运行）
@@ -640,7 +394,7 @@ git push -u origin feat/m6-deploy
 git clone https://gitee.com/my531654994/ridesense.git
 cd ridesense
 pip install -r requirements.txt
-# 仅需把 members/m6_deploy/server.py 中的 USE_MOCK_WEIGHTS 改为 False（建议直接提交到 main）
+# 在当前终端设置 RIDESENSE_MODE=real（Windows PowerShell：$env:RIDESENSE_MODE = "real"），无需改源码
 ```
 3. 按 `成员 2` 的实际交付分辨率核对 `SCENE_IMGSZ["riding"]`（交 `C2` 留 `960`，交 `C1/C3` 改 `640`）；若 `成员 5` 导出了 `.onnx`，直接把 `WEIGHT_PATHS` 对应后缀改为 `.onnx`；
 4. **启动方式**：
