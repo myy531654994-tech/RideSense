@@ -13,7 +13,7 @@ from ultralytics import YOLO
 
 # ★ 锚定 Gitee 仓库根目录，不管在哪个子目录启动都不会报路径错！
 ROOT_DIR = Path(__file__).resolve().parents[2]
-TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
+FRONTEND_DIR = ROOT_DIR / "frontend"
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
@@ -144,7 +144,17 @@ def _create_video_writer(out_path: Path, fps_in: float, size: tuple[int, int]):
 
 @app.get("/")
 def dashboard():
-    return send_from_directory(str(TEMPLATE_DIR), "dashboard.html")
+    return send_from_directory(str(FRONTEND_DIR), "index.html")
+
+
+@app.get("/css/<path:filename>")
+def frontend_css(filename: str):
+    return send_from_directory(str(FRONTEND_DIR / "css"), filename)
+
+
+@app.get("/js/<path:filename>")
+def frontend_js(filename: str):
+    return send_from_directory(str(FRONTEND_DIR / "js"), filename)
 
 
 @app.get("/api/videos/<path:filename>")

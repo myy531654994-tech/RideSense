@@ -20,6 +20,12 @@ ridesense/                          # 仓库根目录
 │   ├── 04_成员4_二级误报复核分类与零样本双载判定_执行手册.md
 │   ├── 05_成员5_多代YOLO横向评测与ONNX加速测速_执行手册.md
 │   └── 06_成员6_夜间暗光专版训练与Flask_Gradio部署_执行手册.md
+├── frontend/                       # 独立安防监测指挥大屏前端（零依赖/可脱离 Flask 单独运行）
+│   ├── index.html                  # 主页面（支持双击直接预览离线演示模式）
+│   ├── css/
+│   │   └── dashboard.css           # 深色 SOC 指挥大屏样式
+│   └── js/
+│       └── app.js                  # 交互逻辑（自动适配同源 :5000 与 ?api= 独立部署）
 ├── members/
 │   ├── __init__.py
 │   ├── m1_elevator/                # 成员 1（feat/m1-elevator）
@@ -54,9 +60,7 @@ ridesense/                          # 仓库根目录
 │       ├── scene_night_n1.yaml
 │       ├── scene_night_n2.yaml
 │       ├── make_night.py
-│       ├── server.py               # Flask RESTful JSON 服务 + 安防指挥大屏 (:5000)
-│       ├── templates/
-│       │   └── dashboard.html      # 零依赖深色 SOC 安防监测指挥大屏
+│       ├── server.py               # Flask RESTful JSON 服务（同时托管 frontend/，:5000）
 │       ├── webui.py                # Gradio 交互前端（可选，:7860）
 │       └── report/
 ├── weights/                        # 各成员最终最优权重（均 < 100MB，随 Git 管理）
@@ -124,15 +128,29 @@ python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_
 
 ### 3.3 启动服务
 
+**方式一：一键启动（Flask 同时托管 `frontend/` 大屏，推荐）**
+
 ```bash
 # 终端 1：启动 Flask 推理服务（默认端口 5000）
 # 启动后直接打开 http://127.0.0.1:5000 即可进入「驭见 · RideSense 安防监测指挥大屏」
 # 注：Day 1~3 默认 USE_MOCK_WEIGHTS = True（使用 yolo26n.pt 占位跑通接口），
 #     Day 4 收齐全组权重后在 members/m6_deploy/server.py 中改为 False。
 python members/m6_deploy/server.py
+```
 
-# （可选）终端 2：启动 Gradio 交互前端 (默认端口 7860，纯 HTTP 调 Flask，不重复占显存)
-python members/m6_deploy/webui.py
+**方式二：前后端完全分离运行**
+
+```bash
+# 另起静态服务托管独立 frontend/（访问 http://127.0.0.1:8080，默认跨域请求 :5000）
+python -m http.server 8080 -d frontend
+# 若后端在远端服务器，打开：http://127.0.0.1:8080/?api=http://<后端IP>:5000
+# 仅预览界面动效时，也可直接双击 frontend/index.html 并点击右上角「离线演示模式」
+```
+
+**（可选）Gradio 调试前端**
+
+```bash
+python members/m6_deploy/webui.py   # 默认端口 7860，纯 HTTP 调 Flask
 ```
 
 ---
