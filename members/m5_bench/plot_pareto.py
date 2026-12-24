@@ -167,7 +167,7 @@ def draw_comparison_charts(records: list[dict[str, Any]], points: list[dict[str,
     palette = ["#2f7d6d", "#c96a3f", "#3e6f9e", "#8b6bb5", "#b5892f", "#5b8c5a"]
     colors = [palette[i % len(palette)] for i in range(len(names))]
     hardware = next((p["hardware"] for p in points if p["hardware"]), "")
-    mode_note = "  [SMOKE 冒烟口径]" if {p["mode"] for p in points} <= {"smoke"} else ""
+    mode_note = "（小样本试跑）" if {p["mode"] for p in points} <= {"smoke"} else ""
     outs: list[Path] = []
 
     # 1) mAP 对比
@@ -289,14 +289,14 @@ def main() -> int:
     modes = {p["mode"] for p in points if p["mode"]}
     mode_tag = ""
     if modes and modes <= {"smoke"}:
-        mode_tag = "  [SMOKE 冒烟口径 · 非正式 GPU 横评]"
+        mode_tag = "  ·  小样本试跑口径"
     elif modes and ("smoke" in modes and "full" in modes):
-        mode_tag = "  [MIXED 口径，请核对 benchmark.json]"
+        mode_tag = "  ·  口径混杂，请核对数据"
 
-    latency_source = "ONNX" if source == "onnx" else "PyTorch"
-    ax.set_xlabel(f"{latency_source} Inference Latency (ms)  ← 越靠左越快", fontsize=11)
-    ax.set_ylabel("mAP@0.5 (%)  ↑ 越靠上越准", fontsize=11)
-    ax.set_title(f"5-Model YOLO Benchmark: Accuracy vs Latency vs Params{mode_tag}\n{hardware}",
+    latency_source = "加速版" if source == "onnx" else "原版"
+    ax.set_xlabel(f"{latency_source}单帧耗时（毫秒）  ← 越靠左越快", fontsize=11)
+    ax.set_ylabel("识别精度 mAP@0.5（%）  ↑ 越靠上越准", fontsize=11)
+    ax.set_title(f"五个模型：精度 × 耗时 × 参数量{mode_tag}\n{hardware}",
                  fontsize=12, pad=12)
     ax.grid(True, linestyle="--", alpha=0.35)
     for spine in ("top", "right"):

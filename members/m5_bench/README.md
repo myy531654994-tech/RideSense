@@ -145,3 +145,33 @@ python members/m5_bench/bench_flask_api.py --scene elevator --iters 30   # 或�
 | 端口冲突 | `bench_server.py --port 5001 --overall-api http://127.0.0.1:5000`，成员5 与成员6 端口分离（5001 / 5000） |
 | `/api/overall/*` 返回 503 | 先在另一终端启动 `python members/m6_deploy/server.py` |
 | 控制台报“后端离线” | 在仓库根目录运行 `python members/m5_bench/bench_server.py --port 5001` |
+
+---
+
+## 8. 扩展模型库（ModelScope 预训练模型，成员 5 控制台可直接选用）
+
+除 5 个横评模型外，控制台「③ 加速测速」的模型下拉里还接入了 3 个 ModelScope 开源预训练模型，**只读取、不写入同条件横评主表 `benchmark.json`**，测速成绩单独追加到 `results/m5/accel_runs.json`（最多保留 40 条，`/api/accel` 读取）。
+
+| 标识 | 模型 | 来源仓库 | 可识别类别 | PyTorch 基线 | 导出 + ONNX 测速（RTX 3060 Laptop / 640 / FP16 优先） |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `ext:ebike` | 电动车检测（YOLOv5s 自定义） | `IoT-Edge/EBike_Detection` | 电动车 | 37.4 帧/秒（26.76 ms） | FP16 20.27 MB · 9.11 ms · 109.7 帧/秒 · 提速 2.94× |
+| `ext:five_in_one` | 五合一检测（YOLOX-s） | `IoT-Edge/Five_In_One_Detection` | 行人 / 宠物 / 车辆 / 包裹 / 火焰 | 官方只提供 ONNX，未测 | FP32 34.09 MB · 9.13 ms · 109.6 帧/秒（输入固定 384×640） |
+| `ext:safety_helmet` | 安全帽检测（DAMO-YOLO-S） | `iic/cv_tinynas_object-detection_damoyolo_safety-helmet` | 已戴安全帽 / 未戴安全帽 | 17.9 帧/秒（55.72 ms） | FP32 62.44 MB · 20.62 ms · 48.5 帧/秒 · 提速 2.70×（FP16 转换校验未通过，自动回退 FP32） |
+
+- **权重不纳入 Git**：`weights/external/` 约 290 MB，已被 `.gitignore` 忽略。换机器后运行 `python members/m5_bench/fetch_external_models.py` 即可重新下载（支持只下某一个：`... fetch_external_models.py ebike`）。
+- **命令行单独跑**：
+
+```bash
+python members/m5_bench/external_bench.py ext:ebike 640 --device 0 --warmup 20 --iters 100 --half
+python members/m5_bench/external_bench.py ext:five_in_one 640 --device 0
+python members/m5_bench/external_bench.py ext:safety_helmet 640 --device 0
+```
+
+- **文件说明**：`external_models.py` 负责模型清单、PyTorch 加载（EBike 的 YOLOv5 自定义结构；安全帽用 modelscope 内置 DAMO-YOLO 组件，导入前对 `modelscope.models` 做命名空间 stub 以绕开本机 transformers 版本检查）、ONNX 导出（onnxconverter-common 优先、ONNX Runtime 自带转换器兜底，转换后用官方 checker + ONNX Runtime 加载校验，失败自动回退 FP32）与前向测速；`external_bench.py` 是任务入口，`bench_server.py` 的 `/api/tasks/export-bench` 在 `target` 为 `ext:<id>` 时改走它。
+- **口径说明**：扩展模型测速为**纯前向推理**（预热 warmup 次 + 连续 iters 次取平均与 p95，不含前后处理），与 5 个横评模型「Ultralytics 端到端（含前后处理）」的口径不同，因此只在「加速测速 → 最近一次实测成绩」里单独展示，不参与帕累托图与横评排名。
+- **加速版产物**：导出/归档到 `weights/external/exports/`（`ebike_yolov5s.onnx`、`five_in_one_yoloxs.onnx`、`safety_helmet_damoyolo_s.onnx`），整体系统或其他模块可直接读取这三个 ONNX 文件。
+- **当前环境依赖**：`dl_310` 已安装 `modelscope 1.40.3`、`easydict`、`thop`、`onnxconverter-common`、`onnxslim`、`onnxruntime-gpu 1.23.2`；五合一原版 PyTorch 权重需要 MMDetection 环境，本机未安装，故只测其官方 ONNX。
+
+## 9. 控制台页面（5 步流程）
+
+前端 `web/index.html` 已改为左侧 5 步导航：`① 总览`（结论卡 + 4 张关键指标卡 + 公平评测规则 + 速览表 + 六步流程）→ `② 横评对比`（成绩表、帧率/体积柱状图、帕累托交互图与高清对比图）→ `③ 加速测速`（最近成绩卡 + 发起测速表单 + 实时进度）→ `④ 系统联动` → `⑤ 交付验收`（验收总览 + 交付物清单 + 报告材料）。旧地址 `#pareto` 会兼容跳转到 `#table`。

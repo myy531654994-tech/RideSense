@@ -43,6 +43,10 @@ WEIGHTS_DIR = ROOT / "weights"
 DATASET_DIR = ROOT / "datasets" / "bench_data"
 BENCH_YAML = MODULE / "bench_data.yaml"
 
+if str(MODULE) not in sys.path:
+    sys.path.insert(0, str(MODULE))
+from external_models import list_external_models, spec_by_id  # noqa: E402
+
 CORE_MODELS = [
     {"model": "yolov5su", "tag": "V5s", "label": "YOLOv5s", "nms_free": "否", "batch": 32, "generation": "v5"},
     {"model": "yolov10s", "tag": "V10s", "label": "YOLOv10s", "nms_free": "是", "batch": 32, "generation": "v10"},
@@ -348,7 +352,11 @@ def api_config():
 
 @app.get("/api/weights")
 def api_weights():
-    return jsonify({"code": 200, "items": scan_weight_candidates(), "generated_at": now_iso()})
+    try:
+        external = list_external_models()
+    except Exception:  # noqa: BLE001
+        external = []
+    return jsonify({"code": 200, "items": scan_weight_candidates(), "external": external, "generated_at": now_iso()})
 
 
 @app.get("/api/tasks")
@@ -371,36 +379,11 @@ def api_task_detail(task_id: str):
 
 @app.post("/api/tasks/export-bench")
 def api_task_export_bench():
-    """异步运行 export_and_bench.py（只允许项目内权重路径与白名单参数）。"""
+    """异步运行 export_and_bench.py（核心 5 模型）或 external_bench.py（扩展模型库，target 形如 ext:ebike）。"""
     payload = request.get_json(silent=True) or {}
     target_raw = str(payload.get("target", "")).strip()
     if not target_raw:
         return jsonify({"code": 400, "message": "缺少 target（权重 .pt 或目录，如 weights/ 或 results/m5）"}), 400
-    candidate = Path(target_raw)
-    target_abs = candidate.resolve() if candidate.is_absolute() else (ROOT / candidate).resolve()
-    try:
-        target_abs.relative_to(ROOT.resolve())
-    except ValueError:
-        return jsonify({"code": 400, "message": "target 必须位于仓库根目录内"}), 400
-    if not target_abs.exists():
-        return jsonify({"code": 400, "message": f"target 不存在: {target_raw}"}), 400
-    if target_abs.is_file() and target_abs.suffix.lower() != ".pt":
-        return jsonify({"code": 400, "message": "target 文件必须是 .pt 权重（.onnx 是导出产物，不能再反向导出）"}), 400
-    rel_target_preview = target_abs.relative_to(ROOT.resolve()).as_posix()
-    if target_abs.is_dir():
-        pts_found = [p for p in target_abs.rglob("*.pt")
-                     if not any(tag in p.name.lower() for tag in ("cls", "pose", "obb"))]
-        if not pts_found:
-            avail = [it["path"] for it in scan_weight_candidates()[:5]]
-            if avail:
-                tail = f"当前仓库可用的 .pt：{'、'.join(avail)}，或改用这些路径。"
-            else:
-                tail = "当前仓库里还没有任何 .pt 权重（只有 .onnx 预览权重，.onnx 不能反向导出）。请把各模型的 best.pt 放进该目录，或先在 GPU 环境运行 python members/m5_bench/run_benchmark.py 生成。"
-            return jsonify({
-                "code": 400,
-                "message": f"目录 {rel_target_preview} 下没有可导出的 .pt 权重。{tail}",
-            }), 400
-
     try:
         imgsz = int(payload.get("imgsz", 640))
         warmup = int(payload.get("warmup", 20))
@@ -417,24 +400,70 @@ def api_task_export_bench():
     device = str(payload.get("device", "0")).strip() or "0"
     if not re.fullmatch(r"(cpu|\d(,\d)*)", device):
         return jsonify({"code": 400, "message": "device 只能是 cpu 或 GPU 编号（如 0）"}), 400
-    if device == "cpu":
-        device = "cpu"
     half = bool(payload.get("half", True)) and device != "cpu"
     deliver_v26n = bool(payload.get("deliver_v26n", False))
 
-    rel_target = target_abs.relative_to(ROOT.resolve()).as_posix()
-    cmd = [
-        sys.executable, str(MODULE / "export_and_bench.py"), rel_target, str(imgsz),
-        "--device", device, "--warmup", str(warmup), "--iters", str(iters),
-        "--half" if half else "--no-half",
-    ]
-    if deliver_v26n:
-        cmd.append("--deliver-v26n")
+    external_spec: dict[str, Any] | None = None
+    if target_raw.startswith("ext:"):
+        try:
+            external_spec = spec_by_id(target_raw)
+        except KeyError as exc:
+            return jsonify({"code": 400, "message": f"未知的扩展模型：{target_raw}（可选 ext:ebike / ext:five_in_one / ext:safety_helmet）"}), 400
+        ready = next((it for it in list_external_models() if it["id"] == external_spec["id"]), None)
+        if not ready or not ready.get("available"):
+            return jsonify({"code": 400, "message": f"扩展模型「{external_spec['label']}」的权重文件尚未下载到本机，无法测速"}), 400
+
+    if external_spec is not None:
+        rel_target = f"ext:{external_spec['id']}"
+        script_name = "external_bench.py"
+        kind = "external-bench"
+        task_label = external_spec["label"]
+        cmd = [
+            sys.executable, str(MODULE / script_name), rel_target, str(imgsz),
+            "--device", device, "--warmup", str(warmup), "--iters", str(iters),
+            "--half" if half else "--no-half",
+        ]
+    else:
+        candidate = Path(target_raw)
+        target_abs = candidate.resolve() if candidate.is_absolute() else (ROOT / candidate).resolve()
+        try:
+            target_abs.relative_to(ROOT.resolve())
+        except ValueError:
+            return jsonify({"code": 400, "message": "target 必须位于仓库根目录内"}), 400
+        if not target_abs.exists():
+            return jsonify({"code": 400, "message": f"target 不存在: {target_raw}"}), 400
+        if target_abs.is_file() and target_abs.suffix.lower() != ".pt":
+            return jsonify({"code": 400, "message": "target 文件必须是 .pt 权重（.onnx 是导出产物，不能再反向导出）"}), 400
+        rel_target_preview = target_abs.relative_to(ROOT.resolve()).as_posix()
+        if target_abs.is_dir():
+            pts_found = [p for p in target_abs.rglob("*.pt")
+                         if not any(tag in p.name.lower() for tag in ("cls", "pose", "obb"))]
+            if not pts_found:
+                avail = [it["path"] for it in scan_weight_candidates()[:5]]
+                if avail:
+                    tail = f"当前仓库可用的 .pt：{'、'.join(avail)}，或改用这些路径。"
+                else:
+                    tail = "当前仓库里还没有任何 .pt 权重（只有 .onnx 预览权重，.onnx 不能反向导出）。请把各模型的 best.pt 放进该目录，或先在 GPU 环境运行 python members/m5_bench/run_benchmark.py 生成。"
+                return jsonify({
+                    "code": 400,
+                    "message": f"目录 {rel_target_preview} 下没有可导出的 .pt 权重。{tail}",
+                }), 400
+        rel_target = target_abs.relative_to(ROOT.resolve()).as_posix()
+        script_name = "export_and_bench.py"
+        kind = "export-bench"
+        task_label = rel_target
+        cmd = [
+            sys.executable, str(MODULE / script_name), rel_target, str(imgsz),
+            "--device", device, "--warmup", str(warmup), "--iters", str(iters),
+            "--half" if half else "--no-half",
+        ]
+        if deliver_v26n:
+            cmd.append("--deliver-v26n")
 
     task_id = uuid.uuid4().hex[:10]
     task: dict[str, Any] = {
-        "id": task_id, "kind": "export-bench", "status": "running",
-        "command": cmd, "target": rel_target, "imgsz": imgsz, "device": device,
+        "id": task_id, "kind": kind, "status": "running",
+        "command": cmd, "target": rel_target, "label": task_label, "imgsz": imgsz, "device": device,
         "half": half, "warmup": warmup, "iters": iters,
         "created_at": now_iso(), "started_at": now_iso(), "finished_at": None,
         "returncode": None, "logs": [], "error": None,
@@ -458,7 +487,7 @@ def api_task_export_bench():
             task["returncode"] = code
             task["status"] = "succeeded" if code == 0 else "failed"
             if code != 0:
-                task["error"] = f"export_and_bench.py 退出码 {code}"
+                task["error"] = f"{script_name} 退出码 {code}"
         except Exception as exc:  # noqa: BLE001
             task["status"] = "failed"
             task["error"] = str(exc)
@@ -471,6 +500,25 @@ def api_task_export_bench():
     thread = threading.Thread(target=runner, name=f"m5-task-{task_id}", daemon=True)
     thread.start()
     return jsonify({"code": 200, "task": {k: v for k, v in task.items() if k != "logs"}})
+
+
+@app.get("/api/accel")
+def api_accel_runs():
+    """加速测速记录（独立于同条件横评主表，供「加速测速」页展示最新一次实测成绩）。"""
+    runs = read_json(RESULT_DIR / "accel_runs.json", []) or []
+    if not isinstance(runs, list):
+        runs = []
+    ok_runs = [r for r in runs if isinstance(r, dict) and r.get("status") != "failed" and r.get("onnx_fps") is not None]
+    delivered = read_json(RESULT_DIR / "deliver_info.json", None)
+    if not delivered:
+        delivered = next((r for r in reversed(ok_runs) if r.get("delivered")), None)
+    return jsonify({
+        "code": 200,
+        "latest": ok_runs[-1] if ok_runs else None,
+        "runs": list(reversed(ok_runs[-10:])),
+        "delivered": delivered,
+        "generated_at": now_iso(),
+    })
 
 
 @app.get("/api/pareto.png")
@@ -744,7 +792,21 @@ def handle_404(err):  # noqa: ANN001
 
 @app.errorhandler(500)
 def handle_500(err):  # noqa: ANN001
-    return jsonify({"code": 500, "message": "服务内部异常"}), 500
+    import traceback
+    original = getattr(err, "original_exception", None) or err
+    text = "".join(traceback.format_exception(type(original), original, original.__traceback__))
+    try:
+        sys.stderr.write(text + "\n")
+        sys.stderr.flush()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        RESULT_DIR.mkdir(parents=True, exist_ok=True)
+        with (RESULT_DIR / "server_errors.log").open("a", encoding="utf-8") as fh:
+            fh.write(f"[{now_iso()}] {request.method} {request.path}\n{text}\n")
+    except Exception:  # noqa: BLE001
+        pass
+    return jsonify({"code": 500, "message": "服务暂时不可用，请稍后重试"}), 500
 
 
 def main() -> int:
@@ -758,6 +820,8 @@ def main() -> int:
     OVERALL_API = args.overall_api.rstrip("/")
     print(f"RideSense · 成员5 五代 YOLO 横评控制台: http://{args.host}:{args.port}", flush=True)
     print(f"整体项目后端（成员6）: {OVERALL_API}", flush=True)
+    # 启动后在后台预热设备信息（首次导入 torch / onnxruntime 较慢，避免页面第一次打开时等待）
+    threading.Thread(target=runtime_info, name="m5-warmup", daemon=True).start()
     app.run(host=args.host, port=args.port, debug=args.debug, threaded=True)
     return 0
 

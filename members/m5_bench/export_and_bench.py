@@ -111,17 +111,58 @@ def load_existing() -> dict[str, dict[str, Any]]:
     return merged
 
 
+def _same_condition(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """只有输入尺寸、硬件、精度口径都一致时，才允许覆盖横评主表里的旧记录。"""
+    def norm(v: Any) -> str:
+        return str(v or "").strip().lower()
+    return all(norm(old.get(k)) == norm(new.get(k)) for k in ("imgsz", "hardware", "precision"))
+
+
+def append_accel_log(rows: list[dict[str, Any]]) -> Path:
+    """记录每次加速测速的成绩（独立于同条件横评主表，供前端「加速测速」页展示最新结果）。"""
+    log_path = REPORT_DIR / "accel_runs.json"
+    history: list[dict[str, Any]] = []
+    if log_path.is_file():
+        try:
+            loaded = json.loads(log_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, list):
+                history = loaded
+        except Exception:  # noqa: BLE001
+            history = []
+    history.extend(rows)
+    history = history[-40:]
+    log_path.write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
+    return log_path
+
+
 def save_report(rows: list[dict[str, Any]]) -> Path:
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     csv_path = REPORT_DIR / "benchmark.csv"
     merged = load_existing()
-    merged.update({row["model"]: row for row in rows})
+    appended: list[dict[str, Any]] = []
+    for row in rows:
+        old = merged.get(row["model"])
+        # 同口径（同尺寸/同硬件/同精度）才更新横评主表；不同口径只写进加速测速记录，避免污染公平对比
+        if old is None or _same_condition(old, row) or row.get("status") == "failed":
+            merged[row["model"]] = row
+        else:
+            appended.append(row)
     ordered = list(merged.values())
     with csv_path.open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=FIELDS, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(ordered)
     (REPORT_DIR / "benchmark.json").write_text(json.dumps(ordered, ensure_ascii=False, indent=2), encoding="utf-8")
+    # 全部加速测速记录（含不同口径）单独留档
+    log_rows = []
+    for row in rows:
+        extra = {k: v for k, v in row.items() if k not in FIELDS or k in ("imgsz", "precision", "hardware", "onnx_provider", "tested_at", "weight_path", "onnx_path")}
+        extra.setdefault("run_at", datetime.now(timezone.utc).isoformat(timespec="seconds"))
+        log_rows.append(extra)
+    if log_rows:
+        append_accel_log(log_rows)
+    if appended:
+        print(f"[存档] {len(appended)} 条不同口径的加速成绩已写入 results/m5/accel_runs.json（不覆盖同条件横评主表）", flush=True)
     return csv_path
 
 
@@ -212,6 +253,8 @@ def main() -> int:
                 dst = ROOT / "weights" / ("bench_v26n_fp16.onnx" if half else "bench_v26n_fp32.onnx")
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_bytes(onnx_path.read_bytes())
+                record["delivered"] = True
+                record["deliver_file"] = dst.relative_to(ROOT).as_posix()
                 print(f"[deliver]   {dst}", flush=True)
         except Exception as exc:  # noqa: BLE001
             print(f"[失败] {path}: {exc}", flush=True)

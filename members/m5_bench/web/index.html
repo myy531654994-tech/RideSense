@@ -3,514 +3,549 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RideSense · 多代 YOLO 横向评测与 ONNX 加速测速</title>
+  <title>RideSense 驭见 · 模型评测与加速中心</title>
   <link rel="stylesheet" href="./css/bench.css" />
 </head>
 <body>
   <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
-  <div class="bg-orbs" aria-hidden="true">
-    <span class="orb orb-a"></span>
-    <span class="orb orb-b"></span>
-    <span class="orb orb-c"></span>
-  </div>
 
-  <header class="topbar" id="topbar">
-    <a class="brand" href="#overview" aria-label="RideSense 评测中心首页">
+  <!-- ==================== 左侧流程导航 ==================== -->
+  <aside class="sidebar" aria-label="评测流程导航">
+    <a class="brand" href="#overview" aria-label="回到总览">
       <span class="brand-mark" aria-hidden="true">
-        <svg width="30" height="30" viewBox="0 0 32 32" fill="none">
-          <rect x="1" y="1" width="30" height="30" rx="10" fill="#2f7d6d"/>
+        <svg width="34" height="34" viewBox="0 0 32 32" fill="none">
+          <rect x="1" y="1" width="30" height="30" rx="10" fill="#1d6b5c"/>
           <path d="M8 21.5c2.6-7.8 5.2-11.7 7.8-11.7 2.2 0 3.2 1.4 3.2 3.2 0 1.5-.8 2.6-2 3.4l4.6 5.1" stroke="#fffdf9" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="23.2" cy="22.4" r="2.5" fill="#c96a3f"/>
+          <circle cx="23.2" cy="22.4" r="2.5" fill="#e08b5c"/>
         </svg>
       </span>
       <span class="brand-text">
-        <span class="brand-name">RideSense <em>· 评测中心</em></span>
-        <span class="brand-sub">多代 YOLO 横向评测与 ONNX 加速测速</span>
+        <span class="brand-name">RideSense <em>驭见</em></span>
+        <span class="brand-sub">模型评测与加速中心</span>
       </span>
     </a>
 
-    <nav class="nav-tabs" id="navTabs" role="tablist" aria-label="工作区导航">
-      <span class="nav-indicator" id="navIndicator" aria-hidden="true"></span>
-      <button class="nav-tab active" data-tab="overview" role="tab" aria-selected="true" type="button">总览</button>
-      <button class="nav-tab" data-tab="table" role="tab" aria-selected="false" type="button">横评对比</button>
-      <button class="nav-tab" data-tab="pareto" role="tab" aria-selected="false" type="button">帕累托前沿</button>
-      <button class="nav-tab" data-tab="export" role="tab" aria-selected="false" type="button">ONNX 加速</button>
-      <button class="nav-tab" data-tab="overall" role="tab" aria-selected="false" type="button">系统联动</button>
-      <button class="nav-tab" data-tab="delivery" role="tab" aria-selected="false" type="button">交付验收</button>
+    <div class="side-label">评测流程 · 从上到下看</div>
+    <nav class="side-nav" id="navTabs" role="tablist" aria-label="工作区导航">
+      <button class="nav-tab active" data-tab="overview" role="tab" aria-selected="true" type="button">
+        <span class="nt-no">1</span><span class="nt-body"><b>总览</b><small>先看结论和关键数字</small></span>
+      </button>
+      <button class="nav-tab" data-tab="table" role="tab" aria-selected="false" type="button">
+        <span class="nt-no">2</span><span class="nt-body"><b>横评对比</b><small>五个模型谁更准更快</small></span>
+      </button>
+      <button class="nav-tab" data-tab="export" role="tab" aria-selected="false" type="button">
+        <span class="nt-no">3</span><span class="nt-body"><b>加速测速</b><small>选模型，一键测提速</small></span>
+      </button>
+      <button class="nav-tab" data-tab="overall" role="tab" aria-selected="false" type="button">
+        <span class="nt-no">4</span><span class="nt-body"><b>系统联动</b><small>主系统是否用上加速版</small></span>
+      </button>
+      <button class="nav-tab" data-tab="delivery" role="tab" aria-selected="false" type="button">
+        <span class="nt-no">5</span><span class="nt-body"><b>交付验收</b><small>核对交付物与报告</small></span>
+      </button>
     </nav>
 
-    <div class="topbar-right">
+    <div class="side-foot">
       <span class="conn-pill" id="connPill" title="评测服务状态">
         <span class="conn-dot"></span>
         <span id="connText">正在连接…</span>
       </span>
-      <button class="icon-btn" id="themeToggle" type="button" aria-label="切换深浅主题" title="切换深浅主题">
-        <svg class="ico-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/></svg>
-        <svg class="ico-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5a8.6 8.6 0 1 0 10.7 10.7Z"/></svg>
+      <button class="side-btn" id="themeToggle" type="button" aria-label="切换深浅外观">
+        <svg class="ico-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/></svg>
+        <svg class="ico-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5a8.6 8.6 0 1 0 10.7 10.7Z"/></svg>
+        <span>切换深浅外观</span>
       </button>
-      <a class="btn btn-subtle btn-sm" id="overallLink" href="http://127.0.0.1:5000" target="_blank" rel="noopener" title="打开 RideSense 整体系统控制台">整体系统 ↗</a>
     </div>
-  </header>
+  </aside>
 
-  <div class="offline-banner" id="offlineBanner" hidden></div>
-
-  <main class="wrap">
-    <!-- ================= HERO ================= -->
-    <section class="hero reveal" aria-labelledby="heroTitle">
-      <div class="hero-copy">
-        <div class="eyebrow"><span class="eyebrow-line"></span> 多代 YOLO 横评 · ONNX 加速测速</div>
-        <h1 id="heroTitle">五代 YOLO 同台，<br/><span class="grad-text">量出精度与速度的帕累托边界</span></h1>
-        <p class="hero-sub">
-          在同一份公开基准集、同一套训练参数下公平比较五代 YOLO；
-          再把模型转成 <b>ONNX 加速格式</b>做同卡测速，找出<b>又准又快、还能跑进整体系统</b>的那一个。
-        </p>
-        <div class="hero-chips">
-          <span class="chip">5 个模型同条件横评</span>
-          <span class="chip">预热 20 帧后连续实测 100 帧</span>
-          <span class="chip">同一张显卡对比</span>
-          <span class="chip" id="heroDatasetChip">评测图片：—</span>
-        </div>
-        <div class="hero-actions">
-          <button class="btn btn-primary" id="heroRunBtn" type="button">前往 ONNX 测速 <span aria-hidden="true">→</span></button>
-          <button class="btn btn-ghost" id="heroRefreshBtn" type="button">刷新实时数据</button>
-          <span class="mode-badge" id="modeBadge" title="数据口径">待实测</span>
-        </div>
+  <!-- ==================== 主内容区 ==================== -->
+  <div class="main">
+    <header class="topbar" id="topbar">
+      <div class="topbar-title">多代 YOLO 横向评测 · ONNX 加速测速</div>
+      <div class="topbar-right">
+        <button class="btn btn-subtle btn-sm" id="btnGlobalRefresh" type="button">刷新数据</button>
+        <button class="btn btn-primary btn-sm" id="overallLink" type="button" title="打开 RideSense 整体系统">整体系统 ↗</button>
       </div>
+    </header>
 
-      <div class="hero-visual">
-        <div class="visual-card spotlight">
-          <div class="visual-head">
-            <span class="visual-title">模型家族</span>
-            <span class="visual-tag">v5 → v26</span>
+    <div class="offline-banner" id="offlineBanner" hidden></div>
+
+    <main class="wrap">
+
+      <!-- ==================== 第 1 步：总览 ==================== -->
+      <section class="pane active" id="pane-overview" data-pane="overview" role="tabpanel">
+        <header class="page-head">
+          <div class="ph-copy">
+            <div class="eyebrow"><span class="eyebrow-dot"></span>第 1 步 · 总览</div>
+            <h1>五个模型，谁最值得用？</h1>
+            <p class="lead">这一页只回答三个问题：哪个模型最好用、它有多快、有没有达到「每秒 30 帧」的流畅线。想深入比较，点「看完整对比」。</p>
           </div>
-          <div class="lineage" role="group" aria-label="五代 YOLO 模型，点击查看对应横评明细">
-            <button class="lineage-node" type="button" data-lineage-model="yolov5su" title="查看 yolov5su 横评明细"><span>v5</span><b>yolov5su</b></button>
-            <button class="lineage-node" type="button" data-lineage-model="yolov10s" title="查看 yolov10s 横评明细"><span>v10</span><b>yolov10s</b></button>
-            <button class="lineage-node" type="button" data-lineage-model="yolo12s" title="查看 yolo12s 横评明细"><span>v12</span><b>yolo12s</b></button>
-            <button class="lineage-node" type="button" data-lineage-model="yolo26n" title="查看 yolo26n 横评明细"><span>v26</span><b>yolo26n</b></button>
-            <button class="lineage-node accent" type="button" data-lineage-model="yolo26s" title="查看 yolo26s 横评明细"><span>v26</span><b>yolo26s</b></button>
+          <div class="page-actions">
+            <button class="btn btn-ghost" data-goto="table" type="button">看完整对比</button>
+            <button class="btn btn-primary" data-goto="export" type="button">去加速测速 <span aria-hidden="true">→</span></button>
           </div>
-          <div class="visual-foot">
-            <span><i class="dot dot-green"></i>注意力机制</span>
-            <span><i class="dot dot-orange"></i>免后处理</span>
-            <span><i class="dot dot-blue"></i>轻量化</span>
+        </header>
+
+        <article class="verdict-card" id="verdictCard">
+          <div class="verdict-main">
+            <div class="verdict-kicker">评测结论</div>
+            <h2 id="verdictTitle">正在读取评测数据…</h2>
+            <p id="verdictDesc" class="verdict-desc">稍等片刻，正在汇总五个模型的成绩。</p>
+            <ul class="verdict-points" id="verdictPoints"></ul>
           </div>
-          <p class="visual-tip">点击任一模型卡片 → 跳到「横评对比」并展开该模型的实测成绩</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- ================= METRIC STRIP ================= -->
-    <section class="metrics" id="metricStrip" aria-label="关键指标">
-      <div class="metric-card spotlight skeleton-box" data-metric="models">
-        <div class="metric-top"><span class="metric-label">参评模型</span><span class="metric-ico">◎</span></div>
-        <div class="metric-num"><span class="mono" id="mModels">—</span><span class="metric-unit">/ 5</span></div>
-        <div class="metric-sub" id="mModelsSub">等待实测数据</div>
-      </div>
-      <div class="metric-card spotlight" data-metric="map">
-        <div class="metric-top"><span class="metric-label">最高精度 mAP@0.5</span><span class="metric-ico">↗</span></div>
-        <div class="metric-num"><span class="mono" id="mMap">—</span><span class="metric-unit">%</span></div>
-        <div class="metric-sub" id="mMapSub">精度冠军待揭晓</div>
-      </div>
-      <div class="metric-card spotlight" data-metric="fps">
-        <div class="metric-top"><span class="metric-label">最高加速帧率</span><span class="metric-ico">⚡</span></div>
-        <div class="metric-num"><span class="mono" id="mFps">—</span><span class="metric-unit">FPS</span></div>
-        <div class="metric-sub" id="mFpsSub">流畅线：≥ 30 帧/秒</div>
-      </div>
-      <div class="metric-card spotlight" data-metric="target">
-        <div class="metric-top"><span class="metric-label">实时流畅达标</span><span class="metric-ico">✓</span></div>
-        <div class="metric-num"><span class="mono" id="mTarget">待测</span></div>
-        <div class="metric-sub" id="mTargetSub">加速后能否稳定 30 帧/秒</div>
-      </div>
-      <div class="metric-card spotlight" data-metric="balance">
-        <div class="metric-top"><span class="metric-label">最佳平衡之选</span><span class="metric-ico">◈</span></div>
-        <div class="metric-num"><span id="mBalance" class="metric-text">—</span></div>
-        <div class="metric-sub" id="mBalanceSub">精度 × 速度综合评分</div>
-      </div>
-      <div class="metric-card spotlight" data-metric="dataset">
-        <div class="metric-top"><span class="metric-label">评测图片</span><span class="metric-ico">▤</span></div>
-        <div class="metric-num"><span class="mono" id="mDataset">—</span><span class="metric-unit">张</span></div>
-        <div class="metric-sub" id="mDatasetSub">公开骑行基准集</div>
-      </div>
-    </section>
-
-    <div class="data-alert" id="dataAlert" hidden></div>
-
-    <!-- ================= PANE: OVERVIEW ================= -->
-    <section class="pane active" id="pane-overview" data-pane="overview" role="tabpanel">
-      <div class="grid-2">
-        <article class="card spotlight reveal">
-          <div class="card-head">
-            <div>
-              <h2>公平评测规则</h2>
-              <p class="card-desc">五个模型共用同一份数据、同一套参数，只比模型本身的实力。</p>
-            </div>
-            <span class="tag" id="protocolTag">同条件对照</span>
-          </div>
-          <div class="protocol-grid" id="protocolGrid"></div>
-          <div class="split-bars" id="splitBars"></div>
+          <div class="verdict-side" id="verdictSide"></div>
         </article>
 
-        <article class="card spotlight reveal">
+        <section class="metrics" id="metricStrip" aria-label="关键指标">
+          <div class="metric-card">
+            <div class="metric-top"><span class="metric-label">识别精度冠军</span><span class="metric-ico">↗</span></div>
+            <div class="metric-num"><span class="mono" id="mMap">—</span><span class="metric-unit">%</span></div>
+            <div class="metric-sub" id="mMapSub">精度冠军待揭晓</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-top"><span class="metric-label">加速后最高帧率</span><span class="metric-ico">⚡</span></div>
+            <div class="metric-num"><span class="mono" id="mFps">—</span><span class="metric-unit">帧/秒</span></div>
+            <div class="metric-sub" id="mFpsSub">流畅线：≥ 30 帧/秒</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-top"><span class="metric-label">实时流畅达标</span><span class="metric-ico">✓</span></div>
+            <div class="metric-num"><span class="mono" id="mTarget">待测</span></div>
+            <div class="metric-sub" id="mTargetSub">加速后能否稳定 30 帧/秒</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-top"><span class="metric-label">推荐模型</span><span class="metric-ico">◈</span></div>
+            <div class="metric-num"><span id="mBalance" class="metric-text">—</span></div>
+            <div class="metric-sub" id="mBalanceSub">综合精度、速度与体积</div>
+          </div>
+        </section>
+
+        <div class="grid-2">
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <h2>公平评测规则</h2>
+                <p class="card-desc">五个模型用同一份图片、同一套训练参数，只比模型本身的本事。</p>
+              </div>
+              <span class="tag" id="protocolTag">同条件对照</span>
+            </div>
+            <div class="protocol-grid" id="protocolGrid"></div>
+            <div class="split-bars" id="splitBars"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <h2>五代 YOLO 成绩速览</h2>
+                <p class="card-desc">点任意一行，跳到「横评对比」展开它的完整成绩。</p>
+              </div>
+              <button class="link-btn" data-goto="table" type="button">查看完整对比 →</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table compact" id="overviewTable">
+                <thead>
+                  <tr><th>模型</th><th class="num">识别精度</th><th class="num">加速后帧率</th><th>免后处理</th><th>状态</th></tr>
+                </thead>
+                <tbody id="overviewTbody"></tbody>
+              </table>
+            </div>
+            <div class="callout subtle" id="overviewHint">正在读取评测数据…</div>
+          </article>
+        </div>
+
+        <article class="card">
           <div class="card-head">
             <div>
-              <h2>五代 YOLO 横评速览</h2>
-              <p class="card-desc">点击任意模型，查看它的完整测速与详细成绩。</p>
+              <h2>六步评测流程</h2>
+              <p class="card-desc">从准备数据到交付，每一步的真实完成情况一目了然。</p>
             </div>
-            <button class="link-btn" data-goto="table" type="button">查看完整对比 →</button>
+            <span class="tag" id="pipelineTag">加载中</span>
           </div>
-          <div class="table-wrap">
-            <table class="data-table compact" id="overviewTable">
+          <div class="pipeline" id="pipeline"></div>
+        </article>
+      </section>
+
+      <!-- ==================== 第 2 步：横评对比 ==================== -->
+      <section class="pane" id="pane-table" data-pane="table" role="tabpanel">
+        <header class="page-head">
+          <div class="ph-copy">
+            <div class="eyebrow"><span class="eyebrow-dot"></span>第 2 步 · 横评对比</div>
+            <h1>五个模型，摊开来看</h1>
+            <p class="lead">同一份测试集、同一套参数下的成绩表，配上帧率、体积和「精度 × 速度」前沿图。点表格任意一行可以展开延迟、体积与提速倍数。</p>
+          </div>
+          <div class="page-actions">
+            <button class="btn btn-ghost" data-goto="export" type="button">去加速测速 <span aria-hidden="true">→</span></button>
+          </div>
+        </header>
+
+        <article class="card">
+          <div class="card-head wrap">
+            <div>
+              <h2>成绩对比表</h2>
+              <p class="card-desc">「原版」是训练出来的模型本身，「加速版」是转成 ONNX 之后的结果。</p>
+            </div>
+            <div class="table-tools">
+              <div class="seg" id="tableFilterSeg" role="tablist" aria-label="筛选">
+                <button class="seg-item active" data-filter="all" type="button">全部</button>
+                <button class="seg-item" data-filter="evaluated" type="button">已有成绩</button>
+                <button class="seg-item" data-filter="pending" type="button">待评测</button>
+              </div>
+              <select class="select" id="tableSort" aria-label="排序方式">
+                <option value="default">默认顺序（v5 → v26）</option>
+                <option value="map_desc">精度从高到低</option>
+                <option value="onnx_fps_desc">加速后帧率从高到低</option>
+                <option value="params_asc">模型从小到大</option>
+                <option value="speedup_desc">提速倍数从高到低</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-wrap sticky-table">
+            <table class="data-table" id="benchTable">
               <thead>
-                <tr><th>模型</th><th class="num">精度 mAP@0.5</th><th class="num">加速帧率</th><th>免后处理</th><th>状态</th></tr>
+                <tr>
+                  <th>模型</th>
+                  <th class="num">参数量 (M)</th>
+                  <th class="num">计算量 (GFLOPs)</th>
+                  <th class="num">识别精度</th>
+                  <th class="num">严格精度</th>
+                  <th class="num">原版帧率 (帧/秒)</th>
+                  <th class="num">加速版帧率 (帧/秒)</th>
+                  <th>免后处理</th>
+                  <th>状态</th>
+                  <th aria-label="展开"></th>
+                </tr>
               </thead>
-              <tbody id="overviewTbody"></tbody>
+              <tbody id="benchTbody"></tbody>
             </table>
           </div>
-          <div class="callout" id="overviewHint">正在读取评测数据…</div>
-        </article>
-      </div>
-
-      <article class="card spotlight reveal">
-        <div class="card-head">
-          <div>
-            <h2>六步评测流程</h2>
-            <p class="card-desc">从准备数据到最终交付，每一步的真实完成情况一目了然。</p>
-          </div>
-          <span class="tag" id="pipelineTag">加载中</span>
-        </div>
-        <div class="pipeline" id="pipeline"></div>
-      </article>
-    </section>
-
-    <!-- ================= PANE: TABLE ================= -->
-    <section class="pane" id="pane-table" data-pane="table" role="tabpanel">
-      <article class="card spotlight reveal">
-        <div class="card-head wrap">
-          <div>
-            <h2>五代 YOLO 横向评测对比表</h2>
-            <p class="card-desc">同一份测试集、同一输入尺寸、同样训练轮数；点击任意一行，展开延迟、体积、加速比等详细成绩。</p>
-          </div>
-          <div class="table-tools">
-            <div class="seg" id="tableFilterSeg" role="tablist" aria-label="筛选">
-              <button class="seg-item active" data-filter="all" type="button">全部</button>
-              <button class="seg-item" data-filter="evaluated" type="button">已评测</button>
-              <button class="seg-item" data-filter="pending" type="button">待评测</button>
-            </div>
-            <select class="select" id="tableSort" aria-label="排序方式">
-              <option value="default">默认顺序（v5 → v26）</option>
-              <option value="map_desc">精度从高到低</option>
-              <option value="onnx_fps_desc">加速后帧率从高到低</option>
-              <option value="params_asc">模型从小到大</option>
-              <option value="speedup_desc">加速倍数从高到低</option>
-            </select>
-          </div>
-        </div>
-        <div class="table-wrap sticky-table">
-          <table class="data-table" id="benchTable">
-            <thead>
-              <tr>
-                <th>模型</th>
-                <th class="num">参数量 (M)</th>
-                <th class="num">计算量 (GFLOPs)</th>
-                <th class="num">精度 mAP@0.5</th>
-                <th class="num">严格精度 mAP@0.5:0.95</th>
-                <th class="num">原版帧率 (FPS)</th>
-                <th class="num">加速版帧率 (FPS)</th>
-                <th>免后处理</th>
-                <th>状态</th>
-                <th aria-label="展开"></th>
-              </tr>
-            </thead>
-            <tbody id="benchTbody"></tbody>
-          </table>
-        </div>
-        <p class="table-foot" id="tableFoot"></p>
-      </article>
-
-      <div class="grid-2">
-        <article class="card spotlight reveal">
-          <div class="card-head">
-            <div>
-              <h2>原版 vs 加速版：每秒处理帧数</h2>
-              <p class="card-desc">同一张显卡、同一输入尺寸下，两个版本每秒各能处理多少帧。</p>
-            </div>
-            <span class="tag" id="fpsChartTag">帧率对比</span>
-          </div>
-          <div id="fpsChart" class="chart-box"></div>
-        </article>
-        <article class="card spotlight reveal">
-          <div class="card-head">
-            <div>
-              <h2>加速收益：体积与速度</h2>
-              <p class="card-desc">转换前后模型文件的大小对比；右侧标出体积变化与速度提升倍数。</p>
-            </div>
-            <span class="tag">体积 / 提速</span>
-          </div>
-          <div id="sizeChart" class="chart-box"></div>
-        </article>
-      </div>
-    </section>
-
-    <!-- ================= PANE: PARETO ================= -->
-    <section class="pane" id="pane-pareto" data-pane="pareto" role="tabpanel">
-      <article class="card spotlight reveal">
-        <div class="card-head wrap">
-          <div>
-            <h2>帕累托前沿：精度 × 速度 × 轻量</h2>
-            <p class="card-desc">气泡越大表示模型越大；越靠左上，说明又准又快。橙色描边并用虚线相连的点，是「没有任何其他模型能全面超越」的最优候选。</p>
-          </div>
-          <div class="table-tools">
-            <div class="seg" id="paretoXSeg" role="tablist" aria-label="横轴指标">
-              <button class="seg-item active" data-x="latency_onnx" type="button">加速版单帧耗时</button>
-              <button class="seg-item" data-x="latency_pt" type="button">原版单帧耗时</button>
-              <button class="seg-item" data-x="params" type="button">模型参数量</button>
-            </div>
-            <div class="seg" id="paretoYSeg" role="tablist" aria-label="纵轴指标">
-              <button class="seg-item active" data-y="map50" type="button">精度 mAP@0.5</button>
-              <button class="seg-item" data-y="map50_95" type="button">严格精度</button>
-            </div>
-            <button class="btn btn-subtle btn-sm" id="btnRefreshPareto" type="button">重新生成图</button>
-            <a class="btn btn-subtle btn-sm" href="/api/pareto.png" target="_blank" rel="noopener" id="paretoPngLink">查看高清大图 ↗</a>
-          </div>
-        </div>
-        <div class="pareto-layout">
-          <div class="pareto-stage" id="paretoStage">
-            <div class="tooltip" id="paretoTooltip" role="status" hidden></div>
-            <div id="paretoSvgWrap" class="pareto-svg-wrap"></div>
-          </div>
-          <aside class="pareto-side">
-            <div class="side-card" id="paretoDetail">
-              <h3>选中模型</h3>
-              <p class="muted">点击图中气泡查看该模型的精度、延迟与参数明细。</p>
-            </div>
-            <div class="side-card">
-              <h3>最优候选</h3>
-              <ul class="frontier-list" id="paretoFrontierList"><li class="muted">暂无有效实测点</li></ul>
-            </div>
-            <div class="side-card subtle">
-              <h3>怎么读这张图</h3>
-              <p class="muted" id="paretoNote">正在读取评测数据…</p>
-            </div>
-          </aside>
-        </div>
-      </article>
-      <article class="card reveal">
-        <div class="card-head">
-          <div>
-            <h2>高清归档图</h2>
-            <p class="card-desc">按当前实测数据自动生成，可直接放进演示文稿与答辩材料。</p>
-          </div>
-        </div>
-        <div class="png-box" id="paretoPngBox"></div>
-      </article>
-    </section>
-
-    <!-- ================= PANE: EXPORT ================= -->
-    <section class="pane" id="pane-export" data-pane="export" role="tabpanel">
-      <div class="grid-2 wide-left">
-        <article class="card spotlight reveal">
-          <div class="card-head">
-            <div>
-              <h2>ONNX 加速：一键导出并测速</h2>
-              <p class="card-desc">选一个已训练好的模型，把它转成更轻更快的 ONNX 加速格式，并当场对比转换前后的处理速度。</p>
-            </div>
-            <span class="tag" id="runtimeTag">检测设备中</span>
-          </div>
-          <form id="exportForm" class="form-grid" autocomplete="off">
-            <label class="field span-2">
-              <span class="field-label">选择要加速的模型</span>
-              <select class="select" id="weightSelect"></select>
-              <span class="field-hint" id="weightHint">正在读取可用的模型文件…</span>
-            </label>
-            <label class="field">
-              <span class="field-label">输入图片尺寸</span>
-              <input class="input mono" id="expImgsz" type="number" min="32" max="1280" step="32" value="640" />
-            </label>
-            <label class="field">
-              <span class="field-label">计算设备</span>
-              <select class="select" id="expDevice">
-                <option value="0">显卡加速（GPU）</option>
-                <option value="cpu">仅处理器（CPU）</option>
-              </select>
-            </label>
-            <label class="field">
-              <span class="field-label">预热次数</span>
-              <input class="input mono" id="expWarmup" type="number" min="0" max="100" value="20" />
-            </label>
-            <label class="field">
-              <span class="field-label">测速次数</span>
-              <input class="input mono" id="expIters" type="number" min="1" max="500" value="100" />
-            </label>
-            <label class="field switch-field">
-              <span class="field-label">半精度加速（FP16）</span>
-              <button class="switch" id="expHalfToggle" type="button" role="switch" aria-checked="true"><span class="switch-knob"></span></button>
-              <span class="field-hint" id="halfHint">速度更快、体积更小，需要显卡支持</span>
-            </label>
-            <label class="field switch-field">
-              <span class="field-label">同时生成正式交付文件</span>
-              <button class="switch" id="expDeliverToggle" type="button" role="switch" aria-checked="false"><span class="switch-knob"></span></button>
-              <span class="field-hint">把 YOLO26n 的加速版另存为最终交付模型</span>
-            </label>
-            <div class="form-actions span-2">
-              <button class="btn btn-primary" id="expSubmitBtn" type="submit">开始导出并测速 <span aria-hidden="true">▶</span></button>
-              <button class="btn btn-ghost" id="expParetoBtn" type="button">仅重新生成对比图</button>
-            </div>
-          </form>
-          <div class="callout subtle" id="runtimeCallout">正在检测当前设备…</div>
+          <p class="table-foot" id="tableFoot"></p>
         </article>
 
-        <article class="card spotlight reveal">
-          <div class="card-head">
-            <div>
-              <h2>测速进度</h2>
-              <p class="card-desc">实时显示导出与测速的每一步结果。</p>
+        <div class="grid-2">
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <h2>原版 vs 加速版：每秒能处理多少帧</h2>
+                <p class="card-desc">同一台设备、同一输入尺寸下，两个版本每秒各处理多少帧，柱子上方是帧率，下方是提速倍数。</p>
+              </div>
+              <span class="tag" id="fpsChartTag">帧率对比</span>
             </div>
-            <span class="task-state" id="taskState">空闲</span>
-          </div>
-          <div class="terminal" id="taskTerminal" aria-live="polite">
-            <div class="term-line term-muted">// 还没有开始测速。选好模型后点击「开始导出并测速」。</div>
-          </div>
-          <div class="task-history">
-            <h3>最近记录</h3>
-            <ul id="taskHistoryList"><li class="muted">暂无记录</li></ul>
-          </div>
-        </article>
-      </div>
-    </section>
+            <div id="fpsChart" class="chart-box"></div>
+          </article>
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <h2>文件体积与提速倍数</h2>
+                <p class="card-desc">转换前后模型文件的大小对比，右侧标出体积变化和速度提升。</p>
+              </div>
+              <span class="tag">体积 / 提速</span>
+            </div>
+            <div id="sizeChart" class="chart-box"></div>
+          </article>
+        </div>
 
-    <!-- ================= PANE: OVERALL ================= -->
-    <section class="pane" id="pane-overall" data-pane="overall" role="tabpanel">
-      <div class="grid-2">
-        <article class="card spotlight reveal">
-          <div class="card-head">
+        <article class="card" id="paretoSection">
+          <div class="card-head wrap">
             <div>
-              <h2>与 RideSense 整体系统联动</h2>
-              <p class="card-desc">检查主系统是否在线，以及四个应用场景是否已经用上 ONNX 加速模型。</p>
+              <h2>精度 × 速度：谁没有被全面超越？</h2>
+              <p class="card-desc">气泡越大代表模型越大；越靠左上，说明又准又快。橙色描边并用虚线相连的点，是没有任何其他模型能全面超越的「最优候选」。点气泡看明细。</p>
             </div>
-            <button class="btn btn-subtle btn-sm" id="btnProbeOverall" type="button">检查主系统状态</button>
+            <div class="table-tools">
+              <div class="seg" id="paretoXSeg" role="tablist" aria-label="横轴指标">
+                <button class="seg-item active" data-x="latency_onnx" type="button">加速版单帧耗时</button>
+                <button class="seg-item" data-x="latency_pt" type="button">原版单帧耗时</button>
+                <button class="seg-item" data-x="params" type="button">模型参数量</button>
+              </div>
+              <div class="seg" id="paretoYSeg" role="tablist" aria-label="纵轴指标">
+                <button class="seg-item active" data-y="map50" type="button">识别精度</button>
+                <button class="seg-item" data-y="map50_95" type="button">严格精度</button>
+              </div>
+            </div>
           </div>
-          <div class="overall-status" id="overallStatus">尚未检查</div>
-          <div class="table-wrap">
-            <table class="data-table compact" id="overallSceneTable">
-              <thead><tr><th>应用场景</th><th>识别模型</th><th>运行引擎</th><th class="num">输入尺寸</th></tr></thead>
-              <tbody id="overallSceneTbody"><tr><td colspan="4" class="muted">点击「检查主系统状态」查看四个场景的配置</td></tr></tbody>
-            </table>
+          <div class="pareto-layout">
+            <div class="pareto-stage" id="paretoStage">
+              <div class="tooltip" id="paretoTooltip" role="status" hidden></div>
+              <div id="paretoSvgWrap" class="pareto-svg-wrap"></div>
+            </div>
+            <aside class="pareto-side">
+              <div class="side-card" id="paretoDetail">
+                <h3>选中模型</h3>
+                <p class="muted">点击图中气泡查看该模型的精度、延迟与参数量。</p>
+              </div>
+              <div class="side-card">
+                <h3>最优候选</h3>
+                <ul class="frontier-list" id="paretoFrontierList"><li class="muted">暂无有效实测点</li></ul>
+              </div>
+              <div class="side-card subtle">
+                <h3>怎么读这张图</h3>
+                <p class="muted" id="paretoNote">正在读取评测数据…</p>
+              </div>
+            </aside>
           </div>
         </article>
 
-        <article class="card spotlight reveal">
-          <div class="card-head">
+        <article class="card">
+          <div class="card-head wrap">
             <div>
-              <h2>整机响应速度实测</h2>
-              <p class="card-desc">模拟真实使用：上传一张图片到拿到识别结果一共要等多久；同时测出纯模型识别占多少时间。</p>
+              <h2>高清对比图（可直接放进汇报）</h2>
+              <p class="card-desc">按当前真实成绩自动绘制。数据更新后点右侧按钮重新生成，图片会自动刷新。</p>
             </div>
-            <span class="tag">整机 vs 纯识别</span>
+            <div class="table-tools">
+              <button class="btn btn-primary btn-sm" id="btnRefreshPareto" type="button">重新生成对比图</button>
+              <a class="btn btn-subtle btn-sm" href="/api/pareto.png" target="_blank" rel="noopener" id="paretoPngLink">查看原图 ↗</a>
+            </div>
           </div>
-          <form id="overallBenchForm" class="form-grid compact-form" autocomplete="off">
-            <label class="field">
-              <span class="field-label">测试场景</span>
-              <select class="select" id="obScene">
-                <option value="elevator">电梯入梯</option>
-                <option value="night">夜间低照度</option>
-                <option value="fire">消防明火</option>
-                <option value="riding">骑行头盔</option>
-              </select>
-            </label>
-            <label class="field">
-              <span class="field-label">测试次数</span>
-              <input class="input mono" id="obIters" type="number" min="1" max="200" value="30" />
-            </label>
-            <label class="field">
-              <span class="field-label">预热次数</span>
-              <input class="input mono" id="obWarmup" type="number" min="0" max="50" value="5" />
-            </label>
-            <label class="field">
-              <span class="field-label">置信度阈值</span>
-              <input class="input mono" id="obConf" type="number" min="0.1" max="0.9" step="0.05" value="0.35" />
-            </label>
-            <div class="form-actions span-2">
-              <button class="btn btn-primary" id="btnRunOverallBench" type="submit">开始响应速度实测 <span aria-hidden="true">⚡</span></button>
-              <span class="field-hint">自动取验证集中的一张真实图片发起请求；主系统未开启时会给出提示。</span>
-            </div>
-          </form>
-          <div class="bench-result" id="overallBenchResult"><p class="muted">尚无实测结果。</p></div>
+          <div class="png-box" id="paretoPngBox"></div>
         </article>
-      </div>
+      </section>
 
-      <article class="card spotlight reveal">
-        <div class="card-head">
-          <div>
-            <h2>三步接入整体系统</h2>
-            <p class="card-desc">只新增本评测模块与加速模型文件，不改动其他成员的代码。</p>
+      <!-- ==================== 第 3 步：加速测速 ==================== -->
+      <section class="pane" id="pane-export" data-pane="export" role="tabpanel">
+        <header class="page-head">
+          <div class="ph-copy">
+            <div class="eyebrow"><span class="eyebrow-dot"></span>第 3 步 · 加速测速</div>
+            <h1>选一个模型，一键测出加速效果</h1>
+            <p class="lead">把训练好的模型转成更轻更快的 ONNX 加速版，并在同一台设备上对比转换前后的速度和体积。先看下面的最近成绩，再在表单里发起新的测速。</p>
           </div>
-        </div>
-        <div class="integration-steps" id="integrationSteps"></div>
-      </article>
-    </section>
+        </header>
 
-    <!-- ================= PANE: DELIVERY ================= -->
-    <section class="pane" id="pane-delivery" data-pane="delivery" role="tabpanel">
-      <article class="card spotlight reveal progress-card" id="progressCard">
-        <div class="progress-fill" id="progressFill"></div>
-        <div class="progress-content">
+        <article class="card accel-card">
           <div class="card-head">
             <div>
-              <h2>交付验收总览</h2>
-              <p class="card-desc">对照执行手册，逐项核对交付物是否已经生成。</p>
+              <h2>最近一次实测成绩</h2>
+              <p class="card-desc">每次在这里发起测速并完成后自动更新；它只记录这次测速，不会改动上面的公平横评表。</p>
             </div>
-            <div class="progress-num"><span class="mono" id="progressCount">0 / 0</span><span class="progress-label">必需交付物</span></div>
+            <span class="tag" id="accelTag">—</span>
           </div>
-          <div class="acceptance-grid" id="acceptanceGrid"></div>
-        </div>
-      </article>
+          <div id="accelResult"><p class="muted">正在读取测速记录…</p></div>
+        </article>
 
-      <article class="card spotlight reveal">
-        <div class="card-head wrap">
-          <div>
-            <h2>交付物清单</h2>
-            <p class="card-desc">实时扫描项目文件：是否生成、文件大小与更新时间。</p>
-          </div>
-          <div class="table-tools">
-            <div class="seg" id="deliveryFilterSeg" role="tablist" aria-label="交付物类别">
-              <button class="seg-item active" data-cat="all" type="button">全部</button>
-              <button class="seg-item" data-cat="required" type="button">仅必需</button>
-              <button class="seg-item" data-cat="missing" type="button">待补</button>
+        <div class="grid-2 wide-left">
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <h2>发起新的加速测速</h2>
+                <p class="card-desc">选模型 → 确认参数 → 点「开始导出并测速」，下方会实时显示进度，完成后结果会出现在上面的成绩卡里。</p>
+              </div>
+              <span class="tag" id="runtimeTag">检测设备中</span>
             </div>
-            <button class="btn btn-subtle btn-sm" id="btnRefreshDeliverables" type="button">重新扫描</button>
-          </div>
-        </div>
-        <div class="deliverables-grid" id="deliverablesGrid"></div>
-      </article>
+            <form id="exportForm" class="form-grid" autocomplete="off">
+              <label class="field span-2">
+                <span class="field-label">① 选择要加速的模型</span>
+                <select class="select" id="weightSelect"></select>
+                <span class="field-hint" id="weightHint">正在读取可用的模型…</span>
+              </label>
+              <label class="field">
+                <span class="field-label">② 输入图片尺寸</span>
+                <input class="input mono" id="expImgsz" type="number" min="32" max="1280" step="32" value="640" />
+                <span class="field-hint">常用 640；数字越大越清晰也越慢</span>
+              </label>
+              <label class="field">
+                <span class="field-label">② 使用哪种设备测速</span>
+                <select class="select" id="expDevice">
+                  <option value="0">显卡加速（推荐）</option>
+                  <option value="cpu">仅处理器</option>
+                </select>
+                <span class="field-hint">显卡可开启半精度，成绩更接近真实使用</span>
+              </label>
+              <label class="field">
+                <span class="field-label">② 预热次数</span>
+                <input class="input mono" id="expWarmup" type="number" min="0" max="100" value="20" />
+                <span class="field-hint">先空跑几帧让设备进入状态</span>
+              </label>
+              <label class="field">
+                <span class="field-label">② 正式测速次数</span>
+                <input class="input mono" id="expIters" type="number" min="1" max="500" value="100" />
+                <span class="field-hint">连续测多少帧后取平均</span>
+              </label>
+              <div class="field switch-field">
+                <span class="field-label">③ 开启半精度加速（FP16）</span>
+                <button class="switch" id="expHalfToggle" type="button" role="switch" aria-checked="true"><span class="switch-knob"></span></button>
+                <span class="field-hint" id="halfHint">速度更快、体积更小，需要 NVIDIA 显卡</span>
+              </div>
+              <div class="field switch-field">
+                <span class="field-label">③ 顺手更新正式交付模型</span>
+                <button class="switch" id="expDeliverToggle" type="button" role="switch" aria-checked="false"><span class="switch-knob"></span></button>
+                <span class="field-hint">测 YOLO26n 时勾选：把这次的加速版设为整体系统使用的交付模型</span>
+              </div>
+              <div class="form-actions span-2">
+                <button class="btn btn-primary btn-lg" id="expSubmitBtn" type="submit">开始导出并测速 <span aria-hidden="true">▶</span></button>
+                <span class="field-hint">测一个模型大约需要 1–2 分钟，过程中请留在本页看进度</span>
+              </div>
+            </form>
+            <div class="callout subtle" id="runtimeCallout">正在检测当前设备…</div>
+          </article>
 
-      <article class="card spotlight reveal">
-        <div class="card-head wrap">
-          <div>
-            <h2>报告与答辩材料</h2>
-            <p class="card-desc">实验报告、成绩汇总表、答辩讲稿与接入说明，一键切换查看。</p>
-          </div>
-          <div class="table-tools">
-            <div class="seg" id="reportSeg" role="tablist" aria-label="报告切换">
-              <button class="seg-item active" data-doc="report" type="button">实验报告</button>
-              <button class="seg-item" data-doc="table" type="button">汇总表</button>
-              <button class="seg-item" data-doc="defense_script" type="button">答辩讲稿</button>
-              <button class="seg-item" data-doc="integration" type="button">整合说明</button>
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <h2>测速进度</h2>
+                <p class="card-desc">实时显示每一步的结果，完成后自动刷新成绩。</p>
+              </div>
+              <span class="task-state idle" id="taskState">空闲</span>
             </div>
-            <button class="copy-btn" id="btnCopyReport" type="button">复制全文</button>
-          </div>
+            <div class="terminal" id="taskTerminal" aria-live="polite">
+              <div class="term-line term-muted">还没有开始测速。选好模型后点击「开始导出并测速」。</div>
+            </div>
+            <div class="task-history">
+              <h3>最近发起的测速</h3>
+              <ul id="taskHistoryList"><li class="muted">暂无记录</li></ul>
+            </div>
+          </article>
         </div>
-        <div class="markdown-body" id="reportView"><p class="muted">加载报告中…</p></div>
-      </article>
-    </section>
+      </section>
+
+      <!-- ==================== 第 4 步：系统联动 ==================== -->
+      <section class="pane" id="pane-overall" data-pane="overall" role="tabpanel">
+        <header class="page-head">
+          <div class="ph-copy">
+            <div class="eyebrow"><span class="eyebrow-dot"></span>第 4 步 · 系统联动</div>
+            <h1>整体系统有没有用上加速模型？</h1>
+            <p class="lead">检查 RideSense 主系统是否在线、四个应用场景是否已经切到加速模型，并用真实图片实测一次从上传到拿到结果的整机耗时。主系统没开启也不影响前面的评测与交付。</p>
+          </div>
+          <div class="page-actions">
+            <button class="btn btn-ghost" id="btnOpenOverallMain" type="button">打开整体系统 ↗</button>
+          </div>
+        </header>
+
+        <div class="grid-2">
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <h2>主系统状态</h2>
+                <p class="card-desc">看看主系统是否在线，以及四个场景分别用的什么模型。</p>
+              </div>
+              <button class="btn btn-subtle btn-sm" id="btnProbeOverall" type="button">检查主系统状态</button>
+            </div>
+            <div class="overall-status" id="overallStatus">尚未检查</div>
+            <div class="table-wrap">
+              <table class="data-table compact" id="overallSceneTable">
+                <thead><tr><th>应用场景</th><th>识别模型</th><th>运行方式</th><th class="num">输入尺寸</th></tr></thead>
+                <tbody id="overallSceneTbody"><tr><td colspan="4" class="muted">点击「检查主系统状态」查看四个场景的配置</td></tr></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <h2>整机响应速度实测</h2>
+                <p class="card-desc">模拟真实使用：上传一张图片到拿到识别结果总共等多久，其中纯模型识别占多久。</p>
+              </div>
+              <span class="tag">整机 vs 纯识别</span>
+            </div>
+            <form id="overallBenchForm" class="form-grid compact-form" autocomplete="off">
+              <label class="field">
+                <span class="field-label">测试场景</span>
+                <select class="select" id="obScene">
+                  <option value="elevator">电梯入梯</option>
+                  <option value="night">夜间低照度</option>
+                  <option value="fire">消防明火</option>
+                  <option value="riding">骑行头盔</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">测试次数</span>
+                <input class="input mono" id="obIters" type="number" min="1" max="200" value="30" />
+              </label>
+              <label class="field">
+                <span class="field-label">预热次数</span>
+                <input class="input mono" id="obWarmup" type="number" min="0" max="50" value="5" />
+              </label>
+              <label class="field">
+                <span class="field-label">置信度阈值</span>
+                <input class="input mono" id="obConf" type="number" min="0.1" max="0.9" step="0.05" value="0.35" />
+              </label>
+              <div class="form-actions span-2">
+                <button class="btn btn-primary" id="btnRunOverallBench" type="submit">开始响应速度实测 <span aria-hidden="true">⚡</span></button>
+                <span class="field-hint">自动取验证集中的一张真实图片发起请求；主系统未开启时会给出提示。</span>
+              </div>
+            </form>
+            <div class="bench-result" id="overallBenchResult"><p class="muted">尚无实测结果。</p></div>
+          </article>
+        </div>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>三步接入整体系统</h2>
+              <p class="card-desc">只新增评测模块与加速模型文件，不动其他成员的代码。</p>
+            </div>
+          </div>
+          <div class="integration-steps" id="integrationSteps"></div>
+        </article>
+      </section>
+
+      <!-- ==================== 第 5 步：交付验收 ==================== -->
+      <section class="pane" id="pane-delivery" data-pane="delivery" role="tabpanel">
+        <header class="page-head">
+          <div class="ph-copy">
+            <div class="eyebrow"><span class="eyebrow-dot"></span>第 5 步 · 交付验收</div>
+            <h1>对照任务书，逐项验收</h1>
+            <p class="lead">自动扫描项目里的交付物：哪些已经生成、哪些还需要补；下面还附了实验报告、成绩汇总表、答辩讲稿和接入说明，点标签就能切换查看。</p>
+          </div>
+        </header>
+
+        <article class="card progress-card" id="progressCard">
+          <div class="progress-fill" id="progressFill"></div>
+          <div class="progress-content">
+            <div class="card-head">
+              <div>
+                <h2>验收总览</h2>
+                <p class="card-desc">先看三条硬指标，再看必需交付物齐不齐。</p>
+              </div>
+              <div class="progress-num"><span class="mono" id="progressCount">0 / 0</span><span class="progress-label">必需交付物已生成</span></div>
+            </div>
+            <div class="acceptance-grid" id="acceptanceGrid"></div>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head wrap">
+            <div>
+              <h2>交付物清单</h2>
+              <p class="card-desc">实时扫描项目文件：是否已生成、文件大小与最后更新时间。</p>
+            </div>
+            <div class="table-tools">
+              <div class="seg" id="deliveryFilterSeg" role="tablist" aria-label="交付物类别">
+                <button class="seg-item active" data-cat="all" type="button">全部</button>
+                <button class="seg-item" data-cat="required" type="button">仅必需</button>
+                <button class="seg-item" data-cat="missing" type="button">待补</button>
+              </div>
+              <button class="btn btn-subtle btn-sm" id="btnRefreshDeliverables" type="button">重新扫描</button>
+            </div>
+          </div>
+          <div class="deliverables-grid" id="deliverablesGrid"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head wrap">
+            <div>
+              <h2>报告与答辩材料</h2>
+              <p class="card-desc">实验报告、成绩汇总表、答辩讲稿与接入说明，一键切换查看，也可复制全文。</p>
+            </div>
+            <div class="table-tools">
+              <div class="seg" id="reportSeg" role="tablist" aria-label="报告切换">
+                <button class="seg-item active" data-doc="report" type="button">实验报告</button>
+                <button class="seg-item" data-doc="table" type="button">汇总表</button>
+                <button class="seg-item" data-doc="defense_script" type="button">答辩讲稿</button>
+                <button class="seg-item" data-doc="integration" type="button">接入说明</button>
+              </div>
+              <button class="copy-btn" id="btnCopyReport" type="button">复制全文</button>
+            </div>
+          </div>
+          <div class="markdown-body" id="reportView"><p class="muted">加载报告中…</p></div>
+        </article>
+      </section>
+
+    </main>
 
     <footer class="footer">
-      <span>RideSense 驭见 · 多代 YOLO 横向评测与 ONNX 加速测速</span>
+      <span>RideSense 驭见 · 模型评测与加速中心</span>
       <span class="footer-sep">·</span>
       <span id="footerService">评测服务运行中</span>
       <span class="footer-sep">·</span>
-      <a id="footerOverallLink" href="http://127.0.0.1:5000" target="_blank" rel="noopener">打开整体系统控制台 ↗</a>
+      <button class="link-btn" id="footerOverallLink" type="button">打开整体系统 ↗</button>
     </footer>
-  </main>
+  </div>
 
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
