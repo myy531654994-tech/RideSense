@@ -1,0 +1,45 @@
+{
+  "model": {
+    "selected": "M4_n",
+    "weight": "weights/stage2_cls_best.pt",
+    "val_top1_acc_percent": 94.38,
+    "params_m": 1.534,
+    "single_image_latency_ms_cpu": 20.479,
+    "device": "CPU (Intel i7-1260P, torch 2.15.0+cpu)",
+    "note": "V100 <5ms target was not measured because this delivery machine has no usable CUDA GPU."
+  },
+  "comparison": {
+    "M4_n": {"val_top1_acc_percent": 94.38, "params_m": 1.534, "single_image_latency_ms_cpu": 20.479},
+    "M4_s": {"val_top1_acc_percent": 93.75, "params_m": 5.446, "single_image_latency_ms_cpu": 19.144}
+  },
+  "dataset": {
+    "source": "D-Fire test split (Kaggle sayedgamal99/smoke-fire-detection-yolo), retrieved as a balanced subset via archive ranges",
+    "positive_source_images": 450,
+    "negative_source_images": 450,
+    "positive_label_mix": {"fire": 208, "smoke": 242},
+    "roi_train": {"real_fire": 320, "fake_bg": 320},
+    "roi_val": {"real_fire": 80, "fake_bg": 80},
+    "context_padding": "25%",
+    "extra_hard_negatives_in_training": 0
+  },
+  "checks": {
+    "real_fire_image": {"file": "test_imgs/fire.jpg", "is_real": true, "real_score": 0.82},
+    "sunset_image": {"file": "test_imgs/sunset.jpg", "is_real": false, "real_score": 0.0},
+    "double_riding_image": {
+      "file": "test_imgs/double_ebike.jpg",
+      "ebike_xyxy": [0, 298, 500, 852],
+      "riders_count": 2
+    },
+    "passerby_probe": {
+      "file": "test_imgs/passerby_ebike.jpg",
+      "counts_for_four_boxes": [0, 1, 0, 0],
+      "note": "3/4 boxes rejected the standing pedestrian; one box still counted one person."
+    }
+  },
+  "pose": {
+    "model": "yolo26n-pose.pt",
+    "imgsz": 960,
+    "full_image_fallback_when_roi_count_below_2": true,
+    "standing_posture_filter": "high hip anchor + fully visible straight legs (knee angle >= 150 deg)"
+  }
+}
