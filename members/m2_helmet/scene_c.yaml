@@ -1,9 +1,11 @@
-path: ./datasets/scene_c
-train: images/train
-val: images/val
-test: images/test
-
-nc: 2
+# 骑行头盔检测 Scene-C 实验配置（全部相对路径，由 yaml 自身位置解析）
+# train/val 指向 VOC 的 ImageSets/Main 划分（纯 id 列表），
+# 由 train_C1.py 里的 VocLabelYOLODataset 解析成 JPEGImages/<id>.jpg 与 labels_all/<id>.txt
+# 不写 path: 键时，ultralytics 以本文件所在目录为根，所以下面用 ../.. 回到仓库根
+train: ../../datasets/helmetdataset/helmetdataset/ImageSets/Main/train.txt
+val: ../../datasets/helmetdataset/helmetdataset/ImageSets/Main/test.txt
+nc: 3
 names:
   0: helmet
-  1: no_helmet
+  1: without_helmet
+  2: two_wheeler
