@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  // 支持同源托管 (:5000) 与独立静态部署 (如 :8080 / file:// / ?api=http://host:5000)
+  // 支持同源托管 (:5000) 与独立静态运行 (:8080 / file:// / ?api=http://host:5000)
   const API_BASE = (() => {
     const q = new URLSearchParams(window.location.search).get("api");
     if (q) return q.replace(/\/+$/, "");
@@ -11,58 +11,45 @@
     return isSameFlask ? "" : "http://127.0.0.1:5000";
   })();
 
-  // ==================== Scene Metadata ====================
   const SCENES = {
     elevator: {
-      cam: "CAM-01",
-      short: "电梯入梯",
-      label: "电梯轿厢入梯监控",
-      level: "P1",
-      verifyTip: "elevator: 启用 count_riders 判定违规双载",
-      defaultImgsz: 640,
-      modelFallback: "weights/scene_a_best.pt"
+      name: "电梯入梯",
+      modelFallback: "weights/scene_a_best.pt",
+      imgsz: 640,
+      verifyHint: "开启后调用 count_riders 判定双载"
     },
     night: {
-      cam: "CAM-02",
-      short: "夜间暗光",
-      label: "夜间低照度楼道/车棚",
-      level: "P1",
-      verifyTip: "night: 启用 count_riders 判定违规双载",
-      defaultImgsz: 640,
-      modelFallback: "weights/scene_night_best.pt"
+      name: "夜间低照度",
+      modelFallback: "weights/scene_night_best.pt",
+      imgsz: 640,
+      verifyHint: "开启后调用 count_riders 判定双载"
     },
     fire: {
-      cam: "CAM-03",
-      short: "消防明火",
-      label: "充电棚明火烟雾监控",
-      level: "P0",
-      verifyTip: "fire: 启用 verify_roi 二级分类过滤假火",
-      defaultImgsz: 640,
-      modelFallback: "weights/scene_b_best.pt"
+      name: "消防明火",
+      modelFallback: "weights/scene_b_best.pt",
+      imgsz: 640,
+      verifyHint: "开启后调用 verify_roi 过滤误报"
     },
     riding: {
-      cam: "CAM-04",
-      short: "骑行头盔",
-      label: "校门/主干道头盔抓拍",
-      level: "P2",
-      verifyTip: "riding: 当前场景以高分辨率小目标检测为主",
-      defaultImgsz: 960,
-      modelFallback: "weights/scene_c_best.pt"
+      name: "骑行头盔",
+      modelFallback: "weights/scene_c_best.pt",
+      imgsz: 960,
+      verifyHint: "当前场景默认使用高分辨率检测"
     }
   };
 
-  const RISK_COLORS = {
-    P0: "#ff3b5c",
-    P1: "#ff9f1c",
-    P2: "#facc15",
-    INFO: "#10b981"
+  const BOX_COLORS = {
+    P0: "#dc2626",
+    P1: "#d97706",
+    P2: "#ca8a04",
+    INFO: "#16a34a"
   };
 
-  const RISK_NAMES = {
+  const RISK_LABELS = {
     P0: "P0 紧急",
     P1: "P1 高危",
     P2: "P2 违规",
-    INFO: "安全正常"
+    INFO: "正常"
   };
 
   const CLASS_CN = {
@@ -74,120 +61,99 @@
     no_helmet: "未戴头盔"
   };
 
-  // ==================== App State ====================
   const state = {
     scene: "elevator",
-    mode: "image",        // image | video | camera
-    overlay: "hud",       // hud | backend
+    mode: "image",       // image | video | camera
+    overlay: "hud",      // hud | backend
     conf: 0.35,
     verify: false,
-    audio: false,
-    demoMode: false,
+    sampleMode: false,
     health: null,
     selectedImageFile: null,
     selectedVideoFile: null,
     lastResponse: null,
     lastAnnotatedUrl: null,
-    lastSourceType: null, // img | video | demo
-    latencies: [],
-    alerts: [],           // cumulative { id, time, scene, level, type, confidence, description, isDemo }
-    sceneAlertCounts: { elevator: 0, night: 0, fire: 0, riding: 0 },
+    alerts: [],
     alertFilter: "ALL",
     camStream: null,
-    camLoopActive: false,
-    camBusy: false,
-    demoTimer: null,
-    audioCtx: null
+    camActive: false,
+    camBusy: false
   };
 
-  // ==================== DOM Refs ====================
   const $ = (id) => document.getElementById(id);
   const dom = {
-    engineStatus: $("engineStatus"),
-    modeBadge: $("modeBadge"),
-    verifyBadge: $("verifyBadge"),
-    liveClock: $("liveClock"),
-    btnDemoMode: $("btnDemoMode"),
-    nodeList: $("nodeList"),
-    onlineNodesText: $("onlineNodesText"),
+    connStatus: $("connStatus"),
+    connText: $("connText"),
+    btnSample: $("btnSample"),
     imageInput: $("imageInput"),
     videoInput: $("videoInput"),
     btnChooseImage: $("btnChooseImage"),
     btnRunImage: $("btnRunImage"),
     btnChooseVideo: $("btnChooseVideo"),
     btnRunVideo: $("btnRunVideo"),
-    videoFileHint: $("videoFileHint"),
     btnStartCam: $("btnStartCam"),
     btnStopCam: $("btnStopCam"),
+    btnEmptyUpload: $("btnEmptyUpload"),
     actionsImage: $("actionsImage"),
     actionsVideo: $("actionsVideo"),
     actionsCamera: $("actionsCamera"),
     confSlider: $("confSlider"),
     confValue: $("confValue"),
     verifyToggle: $("verifyToggle"),
-    verifyHelper: $("verifyHelper"),
-    audioToggle: $("audioToggle"),
-    sparkAvg: $("sparkAvg"),
-    sparkSvg: $("sparkSvg"),
-    kpiLatency: $("kpiLatency"),
-    kpiRealtimeTag: $("kpiRealtimeTag"),
-    kpiFps: $("kpiFps"),
-    kpiImgszTag: $("kpiImgszTag"),
-    kpiCount: $("kpiCount"),
-    kpiBackendTag: $("kpiBackendTag"),
-    kpiRisk: $("kpiRisk"),
-    kpiRiskCard: $("kpiRiskCard"),
-    kpiAlertCount: $("kpiAlertCount"),
-    recDot: $("recDot"),
-    vpCamId: $("vpCamId"),
-    vpSceneLabel: $("vpSceneLabel"),
-    vpMeta: $("vpMeta"),
-    demoWatermark: $("demoWatermark"),
-    viewportStage: $("viewportStage"),
+    verifyHint: $("verifyHint"),
+    osdMain: $("osdMain"),
+    osdMeta: $("osdMeta"),
+    sampleTag: $("sampleTag"),
+    monitorStage: $("monitorStage"),
     previewImg: $("previewImg"),
     backendImg: $("backendImg"),
     camVideo: $("camVideo"),
     resultVideo: $("resultVideo"),
     hudCanvas: $("hudCanvas"),
-    emptyState: $("emptyState"),
-    scanOverlay: $("scanOverlay"),
-    scanText: $("scanText"),
-    tabTargetCnt: $("tabTargetCnt"),
-    reqSummary: $("reqSummary"),
-    btnCopyJson: $("btnCopyJson"),
-    detTableBody: $("detTableBody"),
-    jsonPre: $("jsonPre"),
-    totalAlertBadge: $("totalAlertBadge"),
+    emptyView: $("emptyView"),
+    busyMask: $("busyMask"),
+    busyText: $("busyText"),
+    metricLatency: $("metricLatency"),
+    metricFps: $("metricFps"),
+    metricObjects: $("metricObjects"),
+    metricRisk: $("metricRisk"),
+    metricAlertCount: $("metricAlertCount"),
+    tabResultCount: $("tabResultCount"),
+    tabAlertCount: $("tabAlertCount"),
+    activeBanner: $("activeBanner"),
+    detList: $("detList"),
+    nodeSummary: $("nodeSummary"),
+    modelTableBody: $("modelTableBody"),
     cntP0: $("cntP0"),
     cntP1: $("cntP1"),
     cntP2: $("cntP2"),
-    distP0: $("distP0"),
-    distP1: $("distP1"),
-    distP2: $("distP2"),
-    alertFeed: $("alertFeed"),
+    alertList: $("alertList"),
     btnExportAlerts: $("btnExportAlerts"),
     btnClearAlerts: $("btnClearAlerts"),
+    rawReqLine: $("rawReqLine"),
+    btnCopyJson: $("btnCopyJson"),
+    jsonView: $("jsonView"),
+    healthLink: $("healthLink"),
     toast: $("toast")
   };
 
-  // ==================== Helpers ====================
-  function showToast(msg, isErr = false) {
+  function toast(msg, isErr = false) {
     dom.toast.textContent = msg;
     dom.toast.className = "toast show" + (isErr ? " err" : "");
-    clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => { dom.toast.className = "toast"; }, 2600);
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { dom.toast.className = "toast"; }, 2400);
+  }
+
+  function esc(str) {
+    return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
 
   function nowTime() {
     return new Date().toLocaleTimeString("zh-CN", { hour12: false });
   }
 
-  function escHtml(s) {
-    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  }
-
   function highlightJson(obj) {
-    const raw = escHtml(JSON.stringify(obj, null, 2));
+    const raw = esc(JSON.stringify(obj, null, 2));
     return raw.replace(
       /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,
       (m) => {
@@ -199,213 +165,161 @@
     );
   }
 
-  function playAlertTone(level) {
-    if (!state.audio) return;
-    if (level !== "P0" && level !== "P1") return;
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!state.audioCtx) state.audioCtx = new AC();
-      const ctx = state.audioCtx;
-      if (ctx.state === "suspended") ctx.resume();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = level === "P0" ? "sawtooth" : "triangle";
-      osc.frequency.setValueAtTime(level === "P0" ? 880 : 620, ctx.currentTime);
-      gain.gain.setValueAtTime(0.06, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (level === "P0" ? 0.35 : 0.22));
-      osc.connect(gain).connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + (level === "P0" ? 0.36 : 0.24));
-    } catch (_) { /* ignore audio errors */ }
+  function setBusy(show, text = "正在推理...") {
+    dom.busyText.textContent = text;
+    dom.busyMask.hidden = !show;
   }
 
-  function updateClock() {
-    dom.liveClock.textContent = nowTime();
-  }
-  updateClock();
-  setInterval(updateClock, 1000);
-
-  function setLoading(show, text = "正在调用 Flask 推理引擎...") {
-    dom.scanText.textContent = text;
-    dom.scanOverlay.classList.toggle("show", show);
-  }
-
-  // ==================== Health Poll ====================
-  async function fetchHealth() {
+  // ==================== Health & Model Table ====================
+  async function checkHealth() {
     try {
       const res = await fetch(`${API_BASE}/api/health`, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       state.health = data;
-      dom.engineStatus.className = "status-pill online";
-      dom.engineStatus.innerHTML = `<span class="dot"></span>Flask 在线 :5000`;
-
-      if (data.mock_mode) {
-        dom.modeBadge.className = "status-pill mock";
-        dom.modeBadge.textContent = "Mock 占位权重";
-      } else {
-        dom.modeBadge.className = "status-pill real";
-        dom.modeBadge.textContent = "真实训练权重";
-      }
-
-      if (data.verify_enabled) {
-        dom.verifyBadge.className = "status-pill verify-on";
-        dom.verifyBadge.textContent = "二级复核已挂载";
-      } else {
-        dom.verifyBadge.className = "status-pill";
-        dom.verifyBadge.textContent = "二级复核未挂载";
-      }
-      dom.onlineNodesText.textContent = `${Object.keys(data.scenes || {}).length}/4`;
+      const modeLabel = data.mock_mode ? "Mock 权重" : "真实权重";
+      const verifyLabel = data.verify_enabled ? " · 复核就绪" : "";
+      dom.connStatus.className = "conn-status online";
+      dom.connText.textContent = `Flask 已连接 · ${modeLabel}${verifyLabel}`;
+      dom.nodeSummary.textContent = `${Object.keys(data.scenes || {}).length}/4`;
     } catch (_) {
       state.health = null;
-      dom.engineStatus.className = "status-pill offline";
-      dom.engineStatus.innerHTML = `<span class="dot"></span>Flask 离线`;
-      dom.modeBadge.className = "status-pill";
-      dom.modeBadge.textContent = "后端未连接";
-      dom.verifyBadge.className = "status-pill";
-      dom.verifyBadge.textContent = "复核不可用";
-      dom.onlineNodesText.textContent = "0/4";
+      dom.connStatus.className = "conn-status offline";
+      dom.connText.textContent = "后端未连接";
+      dom.nodeSummary.textContent = "0/4";
     }
-    renderNodeList();
-    updateViewportHeader();
+    renderModelTable();
+    updateOsd();
   }
 
-  // ==================== Scene Nodes Rendering ====================
-  function renderNodeList() {
+  function renderModelTable() {
     const scenesMeta = state.health?.scenes || {};
-    dom.nodeList.innerHTML = Object.entries(SCENES).map(([key, info]) => {
+    dom.modelTableBody.innerHTML = Object.entries(SCENES).map(([key, info]) => {
       const m = scenesMeta[key];
       const modelFile = m?.model_file || info.modelFallback;
-      const shortFile = modelFile.split("/").pop();
-      const backend = m?.backend || (state.demoMode ? "demo" : "offline");
-      const imgsz = m?.imgsz || info.defaultImgsz;
-      const cnt = state.sceneAlertCounts[key] || 0;
+      const shortName = modelFile.split("/").pop();
+      const backend = m ? (m.backend === "pytorch_mock" ? "mock" : m.backend) : "--";
+      const imgsz = m?.imgsz || info.imgsz;
       return `
-        <div class="node-card ${state.scene === key ? "active" : ""}" data-scene="${key}">
-          <div class="node-top">
-            <span class="node-name"><span class="cam-id">${info.cam}</span>${info.short}</span>
-            <span class="node-count ${cnt > 0 ? "has-alert" : ""}">${cnt} 告警</span>
-          </div>
-          <div class="node-meta">
-            <span class="node-file" title="${escHtml(modelFile)}">${escHtml(shortFile)} · ${imgsz}</span>
-            <span class="badge-backend ${escHtml(backend)}">${escHtml(backend === "pytorch_mock" ? "MOCK" : backend.toUpperCase())}</span>
-          </div>
-        </div>
+        <tr class="${state.scene === key ? "active" : ""}" data-scene="${key}">
+          <td>${esc(info.name)}</td>
+          <td class="file-cell mono" title="${esc(modelFile)}">${esc(shortName)}</td>
+          <td class="mono">${esc(backend)}</td>
+          <td class="mono">${imgsz}</td>
+        </tr>
       `;
     }).join("");
 
-    dom.nodeList.querySelectorAll(".node-card").forEach((el) => {
-      el.addEventListener("click", () => selectScene(el.dataset.scene));
+    dom.modelTableBody.querySelectorAll("tr").forEach((tr) => {
+      tr.addEventListener("click", () => selectScene(tr.dataset.scene));
     });
   }
 
-  function updateViewportHeader() {
+  function updateOsd() {
     const info = SCENES[state.scene];
     const m = state.health?.scenes?.[state.scene];
-    dom.vpCamId.textContent = info.cam;
-    dom.vpSceneLabel.textContent = info.label;
-    dom.verifyHelper.textContent = info.verifyTip;
-    const modelName = state.demoMode ? "demo_simulated" : (m?.model_file || info.modelFallback);
-    const imgsz = m?.imgsz || info.defaultImgsz;
-    dom.kpiImgszTag.textContent = `imgsz=${imgsz}`;
-    dom.kpiBackendTag.textContent = state.demoMode ? "SIMULATED" : (m?.backend || "offline").toUpperCase();
-    const resStr = dom.previewImg.naturalWidth ? `${dom.previewImg.naturalWidth}×${dom.previewImg.naturalHeight}` : "1280×720";
-    dom.vpMeta.textContent = `scene=${state.scene} · ${modelName} · ${resStr}`;
-    dom.demoWatermark.classList.toggle("show", state.demoMode);
+    const modelFile = state.sampleMode ? "内置样例" : (m?.model_file || info.modelFallback);
+    const imgsz = m?.imgsz || info.imgsz;
+    const natW = dom.previewImg.naturalWidth;
+    const natH = dom.previewImg.naturalHeight;
+    const sizeText = natW && natH && !dom.previewImg.hidden ? ` · ${natW}×${natH}` : "";
+
+    dom.osdMain.textContent = `${info.name} · ${modelFile}`;
+    dom.osdMeta.textContent = `imgsz=${imgsz}${sizeText}`;
+    dom.sampleTag.hidden = !state.sampleMode;
+    dom.verifyHint.textContent = info.verifyHint;
   }
 
   function selectScene(scene) {
     if (!SCENES[scene]) return;
     state.scene = scene;
-    document.querySelectorAll(".scene-pill").forEach((b) => {
-      b.classList.toggle("active", b.dataset.scene === scene);
+    document.querySelectorAll(".scene-tab").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.scene === scene);
     });
-    renderNodeList();
-    updateViewportHeader();
-    if (state.demoMode) {
-      runDemoFrame();
+    renderModelTable();
+    updateOsd();
+    if (state.sampleMode) {
+      loadSampleFrame();
     } else if (state.mode === "image" && state.selectedImageFile) {
       runImageDetect();
     }
   }
 
-  // ==================== Mode Switching ====================
+  // ==================== Mode & Media ====================
   function setMode(mode) {
     if (state.mode === "camera" && mode !== "camera") stopCamera();
     state.mode = mode;
-    document.querySelectorAll(".mode-tab").forEach((b) => {
-      b.classList.toggle("active", b.dataset.mode === mode);
+    document.querySelectorAll('[data-mode]').forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.mode === mode);
     });
-    dom.actionsImage.style.display = mode === "image" ? "flex" : "none";
-    dom.actionsVideo.style.display = mode === "video" ? "flex" : "none";
-    dom.actionsCamera.style.display = mode === "camera" ? "flex" : "none";
+    dom.actionsImage.hidden = mode !== "image";
+    dom.actionsVideo.hidden = mode !== "video";
+    dom.actionsCamera.hidden = mode !== "camera";
     updateMediaVisibility();
   }
 
   function updateMediaVisibility() {
-    dom.previewImg.style.display = "none";
-    dom.backendImg.style.display = "none";
-    dom.camVideo.style.display = "none";
-    dom.resultVideo.style.display = "none";
-    dom.emptyState.style.display = "none";
+    dom.previewImg.hidden = true;
+    dom.backendImg.hidden = true;
+    dom.camVideo.hidden = true;
+    dom.resultVideo.hidden = true;
+    dom.emptyView.hidden = true;
 
     if (state.mode === "camera") {
-      if (state.camLoopActive) {
-        dom.camVideo.style.display = "block";
+      if (state.camActive) {
+        dom.camVideo.hidden = false;
       } else {
-        dom.emptyState.style.display = "flex";
-        clearHudCanvas();
+        dom.emptyView.hidden = false;
+        clearCanvas();
       }
       return;
     }
 
     if (state.mode === "video") {
       if (dom.resultVideo.src) {
-        dom.resultVideo.style.display = "block";
+        dom.resultVideo.hidden = false;
       } else {
-        dom.emptyState.style.display = "flex";
+        dom.emptyView.hidden = false;
       }
-      clearHudCanvas();
+      clearCanvas();
       return;
     }
 
-    // image mode
-    const hasImg = Boolean(dom.previewImg.src);
-    if (!hasImg) {
-      dom.emptyState.style.display = "flex";
-      clearHudCanvas();
+    if (!dom.previewImg.src) {
+      dom.emptyView.hidden = false;
+      clearCanvas();
       return;
     }
-    if (state.overlay === "backend" && state.lastAnnotatedUrl && !state.demoMode) {
+
+    if (state.overlay === "backend" && state.lastAnnotatedUrl && !state.sampleMode) {
       dom.backendImg.src = state.lastAnnotatedUrl;
-      dom.backendImg.style.display = "block";
-      clearHudCanvas();
+      dom.backendImg.hidden = false;
+      clearCanvas();
     } else {
-      dom.previewImg.style.display = "block";
-      drawHudDetections(state.lastResponse?.detections || []);
+      dom.previewImg.hidden = false;
+      drawBoxes(state.lastResponse?.detections || []);
     }
   }
 
-  // ==================== Canvas HUD Drawing ====================
-  function clearHudCanvas() {
-    const ctx = dom.hudCanvas.getContext("2d");
-    const rect = dom.viewportStage.getBoundingClientRect();
+  // ==================== Crisp Solid Bounding Boxes ====================
+  function clearCanvas() {
+    const rect = dom.monitorStage.getBoundingClientRect();
     dom.hudCanvas.width = Math.max(1, Math.round(rect.width));
     dom.hudCanvas.height = Math.max(1, Math.round(rect.height));
-    ctx.clearRect(0, 0, dom.hudCanvas.width, dom.hudCanvas.height);
+    dom.hudCanvas.getContext("2d").clearRect(0, 0, dom.hudCanvas.width, dom.hudCanvas.height);
   }
 
-  function getRenderedMediaRect() {
-    const wrapRect = dom.hudCanvas.getBoundingClientRect();
+  function getMediaRect() {
+    const stageRect = dom.hudCanvas.getBoundingClientRect();
     let el = null;
-    let natW = 0, natH = 0;
+    let natW = 0;
+    let natH = 0;
 
-    if (state.mode === "camera" && state.camLoopActive && dom.camVideo.videoWidth) {
+    if (state.mode === "camera" && state.camActive && dom.camVideo.videoWidth) {
       el = dom.camVideo;
       natW = dom.camVideo.videoWidth;
       natH = dom.camVideo.videoHeight;
-    } else if (dom.previewImg.style.display === "block" && dom.previewImg.naturalWidth) {
+    } else if (!dom.previewImg.hidden && dom.previewImg.naturalWidth) {
       el = dom.previewImg;
       natW = dom.previewImg.naturalWidth;
       natH = dom.previewImg.naturalHeight;
@@ -415,7 +329,11 @@
     const r = el.getBoundingClientRect();
     const elRatio = r.width / r.height;
     const natRatio = natW / natH;
-    let drawW = r.width, drawH = r.height, offX = r.left - wrapRect.left, offY = r.top - wrapRect.top;
+    let drawW = r.width;
+    let drawH = r.height;
+    let offX = r.left - stageRect.left;
+    let offY = r.top - stageRect.top;
+
     if (natRatio > elRatio) {
       drawH = r.width / natRatio;
       offY += (r.height - drawH) / 2;
@@ -426,7 +344,7 @@
     return { x: offX, y: offY, w: drawW, h: drawH, natW, natH };
   }
 
-  function drawHudDetections(detections) {
+  function drawBoxes(detections) {
     const dpr = window.devicePixelRatio || 1;
     const rect = dom.hudCanvas.getBoundingClientRect();
     dom.hudCanvas.width = Math.max(1, Math.round(rect.width * dpr));
@@ -435,12 +353,11 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, rect.width, rect.height);
 
-    if (state.overlay !== "hud" && state.mode === "image" && !state.demoMode) return;
     if (!detections || !detections.length) return;
+    if (state.mode === "image" && state.overlay !== "hud" && !state.sampleMode) return;
 
-    const mr = getRenderedMediaRect();
+    const mr = getMediaRect();
     if (!mr) return;
-
     const sx = mr.w / mr.natW;
     const sy = mr.h / mr.natH;
 
@@ -451,227 +368,131 @@
       const y = mr.y + by1 * sy;
       const w = (bx2 - bx1) * sx;
       const h = (by2 - by1) * sy;
-      const color = RISK_COLORS[d.level] || "#38bdf8";
+      const color = BOX_COLORS[d.level] || "#2563eb";
 
-      ctx.save();
-      // Subtle translucent fill
-      ctx.fillStyle = color + "1a";
-      ctx.fillRect(x, y, w, h);
-
-      // Thin main outline
-      ctx.strokeStyle = color + "bb";
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
       ctx.strokeRect(x, y, w, h);
 
-      // Glowing tactical corner brackets
-      const cLen = Math.min(18, Math.max(8, Math.min(w, h) * 0.24));
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2.8;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 10;
-      ctx.beginPath();
-      // TL
-      ctx.moveTo(x, y + cLen); ctx.lineTo(x, y); ctx.lineTo(x + cLen, y);
-      // TR
-      ctx.moveTo(x + w - cLen, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + cLen);
-      // BL
-      ctx.moveTo(x, y + h - cLen); ctx.lineTo(x, y + h); ctx.lineTo(x + cLen, y + h);
-      // BR
-      ctx.moveTo(x + w - cLen, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - cLen);
-      ctx.stroke();
-
-      // Label pill
-      ctx.shadowBlur = 0;
       const cn = CLASS_CN[d.class_name] || d.class_name;
-      let label = `${cn} ${(d.confidence * 100).toFixed(0)}% · ${d.level}`;
-      if (d.verified === true) label += ` · 已复核 ${d.verify_score ?? ""}`;
-      if (typeof d.riders_count === "number" && d.riders_count >= 2) label += ` · 双载${d.riders_count}人`;
+      let label = `${cn} ${Math.round((d.confidence || 0) * 100)}%`;
+      if (d.verified === true) label += " · 已复核";
+      if (typeof d.riders_count === "number" && d.riders_count >= 2) label += ` · ${d.riders_count}人`;
 
-      ctx.font = `600 11.5px ${getComputedStyle(document.body).fontFamily}`;
+      ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
       const tw = ctx.measureText(label).width;
-      const px = Math.max(mr.x + 2, Math.min(x, mr.x + mr.w - tw - 16));
-      const py = y - 24 >= mr.y ? y - 24 : y + 4;
+      const pillW = tw + 10;
+      const pillH = 20;
+      const px = Math.max(mr.x, Math.min(x, mr.x + mr.w - pillW));
+      const py = y - pillH >= mr.y ? y - pillH : y;
 
-      ctx.fillStyle = "rgba(6, 11, 22, 0.88)";
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.2;
-      roundRect(ctx, px, py, tw + 14, 20, 4);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = "#f8fafc";
-      ctx.fillText(label, px + 7, py + 14);
-      ctx.restore();
+      ctx.fillStyle = color;
+      ctx.fillRect(px, py, pillW, pillH);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(label, px + 5, py + 14);
     });
   }
 
-  function roundRect(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    ctx.lineTo(x + r, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
-    ctx.closePath();
-  }
-
   window.addEventListener("resize", () => {
-    if (state.mode === "image" && dom.previewImg.style.display === "block") {
-      drawHudDetections(state.lastResponse?.detections || []);
-    } else if (state.mode === "camera" && state.camLoopActive) {
-      drawHudDetections(state.lastResponse?.detections || []);
+    if ((state.mode === "image" && !dom.previewImg.hidden) || (state.mode === "camera" && state.camActive)) {
+      drawBoxes(state.lastResponse?.detections || []);
     }
   });
 
-  // ==================== Response Rendering ====================
-  function applyInferenceResult(resp, isDemo = false) {
+  // ==================== Render Results ====================
+  function renderResult(resp, isSample = false, endpoint = "POST /api/detect") {
     state.lastResponse = resp;
     const ms = Number(resp.inference_ms ?? resp.avg_inference_ms ?? 0);
     const fps = Number(resp.fps_estimate ?? resp.avg_fps ?? (ms > 0 ? 1000 / ms : 0));
     const detections = resp.detections || [];
     const alerts = resp.alerts || [];
 
-    // Latency sparkline
-    if (ms > 0) {
-      state.latencies.push(ms);
-      if (state.latencies.length > 20) state.latencies.shift();
-      renderSparkline();
-    }
+    dom.metricLatency.textContent = ms ? ms.toFixed(1) : "--";
+    dom.metricFps.textContent = fps ? fps.toFixed(1) : "--";
+    dom.metricObjects.textContent = String(detections.length);
+    dom.metricAlertCount.textContent = `${alerts.length} 条告警`;
 
-    // KPIs
-    dom.kpiLatency.textContent = ms ? ms.toFixed(1) : "--";
-    dom.kpiFps.textContent = fps ? fps.toFixed(1) : "--";
-    dom.kpiRealtimeTag.className = "kpi-tag " + (ms <= 33.3 ? "ok" : ms <= 60 ? "warn" : "crit");
-    dom.kpiRealtimeTag.textContent = ms <= 33.3 ? "<33ms 实时达标" : ms <= 60 ? "接近实时" : "延迟偏高";
-    dom.kpiCount.textContent = detections.length;
-    dom.kpiAlertCount.textContent = `${alerts.length} alerts`;
-
-    // Highest risk
     const rank = { P0: 3, P1: 2, P2: 1, INFO: 0 };
     let topLevel = "INFO";
-    [...detections, ...alerts].forEach((x) => {
-      if ((rank[x.level] || 0) > (rank[topLevel] || 0)) topLevel = x.level;
+    [...detections, ...alerts].forEach((item) => {
+      if ((rank[item.level] || 0) > (rank[topLevel] || 0)) topLevel = item.level;
     });
-    dom.kpiRisk.textContent = RISK_NAMES[topLevel] || "安全正常";
-    dom.kpiRisk.style.color = RISK_COLORS[topLevel] || "#10b981";
-    dom.kpiRiskCard.className = "kpi-card risk-" + topLevel;
+    dom.metricRisk.textContent = RISK_LABELS[topLevel] || "正常";
+    dom.metricRisk.className = "risk-pill risk-" + (topLevel === "INFO" ? "safe" : topLevel);
 
-    // Annotated image
     if (resp.annotated_image_base64) {
       state.lastAnnotatedUrl = resp.annotated_image_base64;
     }
 
-    // Targets table
-    dom.tabTargetCnt.textContent = `(${detections.length})`;
-    if (!detections.length) {
-      dom.detTableBody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:26px;">当前帧未检出目标</td></tr>`;
+    // Banner
+    if (alerts.length) {
+      const topAlert = alerts.reduce((a, b) => ((rank[b.level] || 0) > (rank[a.level] || 0) ? b : a), alerts[0]);
+      dom.activeBanner.hidden = false;
+      dom.activeBanner.className = `alert-banner ${topAlert.level}`;
+      dom.activeBanner.textContent = `${topAlert.level} · ${topAlert.description}`;
     } else {
-      dom.detTableBody.innerHTML = detections.map((d, i) => {
+      dom.activeBanner.hidden = true;
+    }
+
+    // Target list
+    dom.tabResultCount.textContent = String(detections.length);
+    if (!detections.length) {
+      dom.detList.innerHTML = `<div class="pane-empty">${state.mode === "video" ? "视频已完成分析，请查看播放画面与告警记录" : "当前画面未检出目标"}</div>`;
+    } else {
+      dom.detList.innerHTML = detections.map((d) => {
         const cn = CLASS_CN[d.class_name] || d.class_name;
         const pct = Math.round((d.confidence || 0) * 100);
-        const col = RISK_COLORS[d.level] || "#38bdf8";
-        const extra = [];
-        if (d.verified === true) extra.push(`<span style="color:#6ee7b7;">已复核 (${d.verify_score ?? "--"})</span>`);
-        if (typeof d.riders_count === "number") {
-          const rcCol = d.riders_count >= 2 ? "var(--p2)" : "var(--text-secondary)";
-          extra.push(`<span style="color:${rcCol};">骑行 ${d.riders_count} 人</span>`);
-        }
+        const extras = [];
+        if (d.verified === true) extras.push(`二级复核通过 (${d.verify_score ?? "--"})`);
+        if (typeof d.riders_count === "number") extras.push(`姿态计数：${d.riders_count} 人`);
         return `
-          <tr>
-            <td class="num">${i + 1}</td>
-            <td><strong>${escHtml(cn)}</strong> <span style="color:var(--text-muted);font-size:10.5px;">${escHtml(d.class_name)}</span></td>
-            <td><span class="lvl-dot ${escHtml(d.level)}">${escHtml(d.level)}</span></td>
-            <td>
-              <span class="conf-bar-wrap">
-                <span class="conf-track"><span class="conf-fill" style="width:${pct}%;background:${col};"></span></span>
-                <span class="num">${pct}%</span>
-              </span>
-            </td>
-            <td class="num" style="font-size:11px;color:var(--text-secondary);">[${(d.bbox_xyxy || []).join(", ")}]</td>
-            <td style="font-size:11px;">${extra.join(" · ") || "--"}</td>
-          </tr>
+          <div class="det-row">
+            <div class="det-row-top">
+              <span class="det-name">${esc(cn)} <span class="det-en mono">${esc(d.class_name)}</span></span>
+              <span class="lvl-badge ${esc(d.level)}">${esc(d.level)}</span>
+            </div>
+            <div class="det-row-meta mono">
+              <span>置信度 ${pct}%</span>
+              <span>[${(d.bbox_xyxy || []).join(", ")}]</span>
+            </div>
+            ${extras.length ? `<div class="det-extra">${esc(extras.join(" · "))}</div>` : ""}
+          </div>
         `;
       }).join("");
     }
 
-    // Raw JSON (trim giant base64 string for readability)
-    const displayJson = { ...resp };
-    if (displayJson.annotated_image_base64) {
-      displayJson.annotated_image_base64 = `[data:image/jpeg;base64,... ${displayJson.annotated_image_base64.length} chars]`;
+    // Raw JSON
+    const printable = { ...resp };
+    if (printable.annotated_image_base64) {
+      printable.annotated_image_base64 = `[base64 image, ${printable.annotated_image_base64.length} chars]`;
     }
-    dom.jsonPre.innerHTML = highlightJson(displayJson);
-    dom.reqSummary.textContent = `${isDemo ? "[演示模拟] " : ""}code=${resp.code} · ${ms.toFixed(1)}ms · ${nowTime()}`;
+    dom.rawReqLine.textContent = `${isSample ? "[样例] " : ""}${endpoint} · ${resp.code} · ${nowTime()}`;
+    dom.jsonView.innerHTML = highlightJson(printable);
 
-    // Push alerts into timeline (avoid flooding camera mode duplicates too aggressively)
+    // Push alerts
     if (alerts.length) {
-      let played = false;
       alerts.forEach((a) => {
         if (!["P0", "P1", "P2"].includes(a.level)) return;
         state.alerts.unshift({
-          id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
           time: nowTime(),
           scene: resp.scene || state.scene,
           level: a.level,
           type: a.type,
           confidence: a.confidence,
           description: a.description,
-          isDemo
+          sample: isSample
         });
-        state.sceneAlertCounts[resp.scene || state.scene] = (state.sceneAlertCounts[resp.scene || state.scene] || 0) + 1;
-        if (!played && (a.level === "P0" || a.level === "P1")) {
-          playAlertTone(a.level);
-          played = true;
-        }
       });
       if (state.alerts.length > 100) state.alerts = state.alerts.slice(0, 100);
       renderAlerts();
-      renderNodeList();
     }
 
-    // Draw overlay
-    if (state.mode === "camera" && state.camLoopActive) {
-      drawHudDetections(detections);
+    if (state.mode === "camera" && state.camActive) {
+      drawBoxes(detections);
     } else if (state.mode === "image") {
       updateMediaVisibility();
     }
-    updateViewportHeader();
-  }
-
-  function renderSparkline() {
-    const arr = state.latencies;
-    if (!arr.length) return;
-    const avg = arr.reduce((a, b) => a + b, 0) / arr.length;
-    dom.sparkAvg.textContent = `均值 ${avg.toFixed(1)} ms`;
-
-    const w = 240, h = 66, pad = 6;
-    const maxV = Math.max(35, ...arr) * 1.12;
-    const minV = 0;
-    const pts = arr.map((v, i) => {
-      const x = arr.length === 1 ? w / 2 : pad + (i / (arr.length - 1)) * (w - pad * 2);
-      const y = h - pad - ((v - minV) / (maxV - minV)) * (h - pad * 2);
-      return [x, y];
-    });
-    const lineD = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
-    const areaD = `${lineD} L${pts[pts.length - 1][0].toFixed(1)},${h - pad} L${pts[0][0].toFixed(1)},${h - pad} Z`;
-    const y33 = h - pad - (33.3 / maxV) * (h - pad * 2);
-
-    dom.sparkSvg.innerHTML = `
-      <defs>
-        <linearGradient id="sg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.35"/>
-          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02"/>
-        </linearGradient>
-      </defs>
-      <line x1="0" y1="${y33.toFixed(1)}" x2="${w}" y2="${y33.toFixed(1)}" stroke="rgba(16,185,129,0.4)" stroke-dasharray="3 3" stroke-width="1"/>
-      <text x="5" y="${Math.max(10, y33 - 2).toFixed(1)}" fill="#6ee7b7" font-size="8.5" font-family="monospace">33ms (30FPS)</text>
-      <path d="${areaD}" fill="url(#sg)"/>
-      <path d="${lineD}" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-      ${pts.map((p, i) => i === pts.length - 1 ? `<circle cx="${p[0]}" cy="${p[1]}" r="3.2" fill="#38bdf8" stroke="#fff" stroke-width="1"/>` : "").join("")}
-    `;
+    updateOsd();
   }
 
   function renderAlerts() {
@@ -681,35 +502,31 @@
       else if (a.level === "P1") p1++;
       else if (a.level === "P2") p2++;
     });
-    const total = p0 + p1 + p2;
-    dom.cntP0.textContent = p0;
-    dom.cntP1.textContent = p1;
-    dom.cntP2.textContent = p2;
-    dom.totalAlertBadge.textContent = `累计 ${total}`;
-    dom.distP0.style.width = total ? `${(p0 / total) * 100}%` : "0%";
-    dom.distP1.style.width = total ? `${(p1 / total) * 100}%` : "0%";
-    dom.distP2.style.width = total ? `${(p2 / total) * 100}%` : "0%";
+    dom.cntP0.textContent = String(p0);
+    dom.cntP1.textContent = String(p1);
+    dom.cntP2.textContent = String(p2);
+    dom.tabAlertCount.textContent = String(state.alerts.length);
 
-    const filtered = state.alertFilter === "ALL"
+    const list = state.alertFilter === "ALL"
       ? state.alerts
       : state.alerts.filter((a) => a.level === state.alertFilter);
 
-    if (!filtered.length) {
-      dom.alertFeed.innerHTML = `<div class="alert-empty">暂无 ${state.alertFilter === "ALL" ? "" : state.alertFilter + " "}告警记录</div>`;
+    if (!list.length) {
+      dom.alertList.innerHTML = `<div class="pane-empty">暂无告警记录</div>`;
       return;
     }
 
-    dom.alertFeed.innerHTML = filtered.map((a) => {
-      const sInfo = SCENES[a.scene] || { cam: "CAM-?", short: a.scene };
+    dom.alertList.innerHTML = list.map((a) => {
+      const sName = SCENES[a.scene]?.name || a.scene;
       return `
-        <div class="alert-item ${escHtml(a.level)}">
-          <div class="alert-top">
-            <span class="lvl-dot ${escHtml(a.level)}">${escHtml(a.level)}</span>
-            <span class="alert-scene">${sInfo.cam} · ${escHtml(sInfo.short)}${a.isDemo ? " · 模拟" : ""}</span>
+        <div class="alert-card ${esc(a.level)}">
+          <div class="alert-card-top">
+            <span class="lvl-badge ${esc(a.level)}">${esc(a.level)}</span>
+            <span class="alert-card-scene">${esc(sName)}${a.sample ? " · 样例" : ""}</span>
           </div>
-          <div class="alert-desc">${escHtml(a.description)}</div>
-          <div class="alert-meta">
-            <span>${escHtml(a.time)}</span>
+          <div class="alert-card-desc">${esc(a.description)}</div>
+          <div class="alert-card-meta mono">
+            <span>${esc(a.time)}</span>
             <span>conf=${Number(a.confidence || 0).toFixed(3)}</span>
           </div>
         </div>
@@ -717,13 +534,13 @@
     }).join("");
   }
 
-  // ==================== Image Detection ====================
+  // ==================== Image / Video / Camera ====================
   function loadImageFile(file) {
     if (!file || !file.type.startsWith("image/")) {
-      showToast("请上传有效的图片文件", true);
+      toast("请选择有效的图片文件", true);
       return;
     }
-    if (state.demoMode) setDemoMode(false);
+    setSampleMode(false);
     setMode("image");
     state.selectedImageFile = file;
     state.lastAnnotatedUrl = null;
@@ -732,20 +549,19 @@
     const url = URL.createObjectURL(file);
     dom.previewImg.onload = () => {
       updateMediaVisibility();
-      updateViewportHeader();
+      updateOsd();
       runImageDetect();
     };
     dom.previewImg.src = url;
   }
 
   async function runImageDetect() {
-    if (state.demoMode) {
-      runDemoFrame();
+    if (state.sampleMode) {
+      loadSampleFrame();
       return;
     }
     if (!state.selectedImageFile) return;
-    setLoading(true, `正在调用 /api/detect (${state.scene})...`);
-    dom.recDot.classList.add("live");
+    setBusy(true, "正在检测图片...");
     try {
       const fd = new FormData();
       fd.append("file", state.selectedImageFile);
@@ -754,39 +570,34 @@
       fd.append("verify", String(state.verify));
       fd.append("return_image", state.overlay === "backend" ? "true" : "false");
 
-      const r = await fetch(`${API_BASE}/api/detect`, { method: "POST", body: fd });
-      const data = await r.json();
-      if (!r.ok || data.code !== 200) {
-        throw new Error(data.message || `HTTP ${r.status}`);
-      }
-      applyInferenceResult(data, false);
+      const res = await fetch(`${API_BASE}/api/detect`, { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok || data.code !== 200) throw new Error(data.message || `HTTP ${res.status}`);
+      renderResult(data, false, `POST /api/detect?scene=${state.scene}`);
     } catch (err) {
-      showToast(`推理失败: ${err.message}（可点击右上角「离线演示模式」预览）`, true);
+      toast(`检测失败：${err.message}`, true);
     } finally {
-      setLoading(false);
-      dom.recDot.classList.remove("live");
+      setBusy(false);
     }
   }
 
-  // ==================== Video Analysis ====================
   function loadVideoFile(file) {
     if (!file || !file.type.startsWith("video/")) {
-      showToast("请上传有效的视频文件 (MP4/WebM)", true);
+      toast("请选择有效的视频文件 (MP4/WebM)", true);
       return;
     }
-    if (state.demoMode) setDemoMode(false);
+    setSampleMode(false);
     setMode("video");
     state.selectedVideoFile = file;
     dom.btnRunVideo.disabled = false;
-    dom.videoFileHint.textContent = `已选: ${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB)`;
     dom.resultVideo.src = URL.createObjectURL(file);
     updateMediaVisibility();
+    toast(`已加载视频：${file.name}`);
   }
 
   async function runVideoDetect() {
     if (!state.selectedVideoFile) return;
-    setLoading(true, `正在逐帧分析视频 (${state.scene})，请稍候...`);
-    dom.recDot.classList.add("live");
+    setBusy(true, "正在逐帧分析视频，请稍候...");
     try {
       const fd = new FormData();
       fd.append("file", state.selectedVideoFile);
@@ -794,11 +605,9 @@
       fd.append("conf", state.conf.toFixed(2));
       fd.append("verify", String(state.verify));
 
-      const r = await fetch(`${API_BASE}/api/detect/video`, { method: "POST", body: fd });
-      const data = await r.json();
-      if (!r.ok || data.code !== 200) {
-        throw new Error(data.message || `HTTP ${r.status}`);
-      }
+      const res = await fetch(`${API_BASE}/api/detect/video`, { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok || data.code !== 200) throw new Error(data.message || `HTTP ${res.status}`);
       if (data.output_video_url) {
         const vidUrl = data.output_video_url.startsWith("http")
           ? data.output_video_url
@@ -806,47 +615,42 @@
         dom.resultVideo.src = vidUrl;
         dom.resultVideo.load();
       }
-      applyInferenceResult({
-        ...data,
-        inference_ms: data.avg_inference_ms,
-        fps_estimate: data.avg_fps,
-        detections: []
-      }, false);
+      renderResult({ ...data, detections: [] }, false, `POST /api/detect/video?scene=${state.scene}`);
       updateMediaVisibility();
-      showToast(`视频分析完成：${data.total_frames} 帧，平均 ${data.avg_fps} FPS`);
+      toast(`分析完成：共 ${data.total_frames} 帧，平均 ${data.avg_fps} FPS`);
     } catch (err) {
-      showToast(`视频分析失败: ${err.message}`, true);
+      toast(`视频分析失败：${err.message}`, true);
     } finally {
-      setLoading(false);
-      dom.recDot.classList.remove("live");
+      setBusy(false);
     }
   }
 
-  // ==================== Live Camera Mode ====================
   async function startCamera() {
-    if (state.demoMode) setDemoMode(false);
+    setSampleMode(false);
     if (!navigator.mediaDevices?.getUserMedia) {
-      showToast("当前浏览器不支持摄像头采集（需 localhost 或 HTTPS）", true);
+      toast("当前环境不支持调用摄像头（需 localhost 或 HTTPS）", true);
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
       state.camStream = stream;
       dom.camVideo.srcObject = stream;
       await dom.camVideo.play();
-      state.camLoopActive = true;
+      state.camActive = true;
       dom.btnStartCam.disabled = true;
       dom.btnStopCam.disabled = false;
-      dom.recDot.classList.add("live");
       updateMediaVisibility();
       cameraLoop();
     } catch (err) {
-      showToast(`无法开启摄像头: ${err.message}`, true);
+      toast(`无法开启摄像头：${err.message}`, true);
     }
   }
 
   function stopCamera() {
-    state.camLoopActive = false;
+    state.camActive = false;
     state.camBusy = false;
     if (state.camStream) {
       state.camStream.getTracks().forEach((t) => t.stop());
@@ -855,226 +659,188 @@
     dom.camVideo.srcObject = null;
     dom.btnStartCam.disabled = false;
     dom.btnStopCam.disabled = true;
-    dom.recDot.classList.remove("live");
     updateMediaVisibility();
   }
 
-  const offscreenCanvas = document.createElement("canvas");
+  const offCanvas = document.createElement("canvas");
   async function cameraLoop() {
-    if (!state.camLoopActive) return;
+    if (!state.camActive) return;
     if (!state.camBusy && dom.camVideo.videoWidth > 0) {
       state.camBusy = true;
       try {
-        offscreenCanvas.width = dom.camVideo.videoWidth;
-        offscreenCanvas.height = dom.camVideo.videoHeight;
-        offscreenCanvas.getContext("2d").drawImage(dom.camVideo, 0, 0);
-        const blob = await new Promise((res) => offscreenCanvas.toBlob(res, "image/jpeg", 0.78));
-        if (blob && state.camLoopActive) {
+        offCanvas.width = dom.camVideo.videoWidth;
+        offCanvas.height = dom.camVideo.videoHeight;
+        offCanvas.getContext("2d").drawImage(dom.camVideo, 0, 0);
+        const blob = await new Promise((res) => offCanvas.toBlob(res, "image/jpeg", 0.78));
+        if (blob && state.camActive) {
           const fd = new FormData();
           fd.append("file", blob, "frame.jpg");
           fd.append("scene", state.scene);
           fd.append("conf", state.conf.toFixed(2));
           fd.append("verify", String(state.verify));
           fd.append("return_image", "false");
-          const r = await fetch(`${API_BASE}/api/detect`, { method: "POST", body: fd });
-          if (r.ok) {
-            const data = await r.json();
-            if (data.code === 200) applyInferenceResult(data, false);
+          const res = await fetch(`${API_BASE}/api/detect`, { method: "POST", body: fd });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.code === 200) renderResult(data, false, `POST /api/detect?scene=${state.scene}`);
           }
         }
-      } catch (_) { /* skip dropped frame */ }
-      finally { state.camBusy = false; }
+      } catch (_) {
+        // skip transient frame error
+      } finally {
+        state.camBusy = false;
+      }
     }
     setTimeout(cameraLoop, 180);
   }
 
-  // ==================== Offline Demo Simulator ====================
-  function makeDemoFrameDataUrl(scene) {
+  // ==================== Offline Sample Preview (On-Demand) ====================
+  function makeSampleImage(scene) {
     const c = document.createElement("canvas");
     c.width = 1280;
     c.height = 720;
     const ctx = c.getContext("2d");
 
-    // Scene background
-    const bgMap = {
-      elevator: ["#111c30", "#08101f"],
-      night: ["#070b14", "#02040a"],
-      fire: ["#1a1219", "#0a0810"],
-      riding: ["#112030", "#08111c"]
-    };
-    const [c1, c2] = bgMap[scene] || bgMap.elevator;
-    const g = ctx.createLinearGradient(0, 0, 0, 720);
-    g.addColorStop(0, c1);
-    g.addColorStop(1, c2);
-    ctx.fillStyle = g;
+    const bg = {
+      elevator: "#232a35",
+      night: "#11151d",
+      fire: "#241d20",
+      riding: "#222933"
+    }[scene] || "#1e242e";
+
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, 1280, 720);
 
-    // Subtle perspective grid floor
-    ctx.strokeStyle = scene === "fire" ? "rgba(255,100,80,0.12)" : "rgba(56,189,248,0.12)";
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= 1280; x += 80) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 720); ctx.stroke();
-    }
-    for (let y = 0; y <= 720; y += 80) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1280, y); ctx.stroke();
-    }
-
-    // Scene stylized surveillance silhouettes
+    // Minimal geometric room/scene sketch
+    ctx.fillStyle = "rgba(255,255,255,0.05)";
     if (scene === "elevator" || scene === "night") {
-      // Elevator/corridor frame
-      ctx.strokeStyle = "rgba(148,163,184,0.22)";
-      ctx.lineWidth = 3;
-      ctx.strokeRect(210, 60, 860, 600);
-      ctx.fillStyle = scene === "night" ? "rgba(30,41,59,0.26)" : "rgba(51,65,85,0.25)";
-      ctx.fillRect(210, 60, 860, 600);
-      // Ebike silhouette
-      ctx.fillStyle = scene === "night" ? "rgba(148,163,184,0.18)" : "rgba(125,211,252,0.22)";
-      roundRect(ctx, 370, 320, 270, 230, 24); ctx.fill();
-      ctx.fillStyle = "rgba(15,23,42,0.7)";
-      ctx.beginPath(); ctx.arc(430, 520, 44, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(585, 520, 44, 0, Math.PI * 2); ctx.fill();
-      // Bicycle contrast silhouette
+      ctx.fillRect(220, 70, 840, 580);
+      ctx.fillStyle = scene === "night" ? "rgba(203,213,225,0.16)" : "rgba(226,232,240,0.22)";
+      ctx.fillRect(360, 310, 290, 250);
       if (scene === "elevator") {
-        ctx.strokeStyle = "rgba(16,185,129,0.38)";
+        ctx.strokeStyle = "rgba(226,232,240,0.28)";
         ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.arc(820, 510, 46, 0, Math.PI * 2); ctx.stroke();
-        ctx.beginPath(); ctx.arc(970, 510, 46, 0, Math.PI * 2); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(820, 510); ctx.lineTo(895, 420); ctx.lineTo(970, 510); ctx.lineTo(820, 510); ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(825, 515, 48, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(975, 515, 48, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(825, 515);
+        ctx.lineTo(900, 420);
+        ctx.lineTo(975, 515);
+        ctx.stroke();
       }
     } else if (scene === "fire") {
-      // Flame glow
-      const fg = ctx.createRadialGradient(570, 420, 12, 570, 420, 180);
-      fg.addColorStop(0, "rgba(255,240,120,0.85)");
-      fg.addColorStop(0.35, "rgba(255,90,40,0.55)");
-      fg.addColorStop(1, "rgba(255,40,60,0)");
-      ctx.fillStyle = fg;
-      ctx.fillRect(360, 200, 420, 380);
-      // Smoke plume
-      const sg = ctx.createRadialGradient(780, 260, 20, 780, 260, 190);
-      sg.addColorStop(0, "rgba(180,190,210,0.42)");
-      sg.addColorStop(1, "rgba(120,130,150,0)");
-      ctx.fillStyle = sg;
-      ctx.fillRect(580, 80, 400, 340);
-    } else if (scene === "riding") {
-      // Road lane lines
-      ctx.strokeStyle = "rgba(250,204,21,0.28)";
-      ctx.lineWidth = 5;
-      ctx.setLineDash([28, 22]);
-      ctx.beginPath(); ctx.moveTo(0, 560); ctx.lineTo(1280, 560); ctx.stroke();
-      ctx.setLineDash([]);
-      // Rider silhouettes
-      [[430, 240, "#ffdd57"], [800, 250, "#10b981"]].forEach(([cx, cy, col]) => {
-        ctx.fillStyle = "rgba(148,163,184,0.26)";
-        ctx.beginPath(); ctx.ellipse(cx, cy + 160, 52, 95, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = col + "55";
-        ctx.beginPath(); ctx.arc(cx, cy, 34, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(249,115,22,0.45)";
+      ctx.beginPath();
+      ctx.ellipse(570, 420, 95, 110, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(254,240,138,0.65)";
+      ctx.beginPath();
+      ctx.ellipse(570, 440, 42, 56, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(203,213,225,0.32)";
+      ctx.beginPath();
+      ctx.ellipse(785, 255, 120, 86, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = "rgba(255,255,255,0.12)";
+      ctx.fillRect(0, 520, 1280, 6);
+      [[430, 240], [800, 250]].forEach(([cx, cy]) => {
+        ctx.fillStyle = "rgba(226,232,240,0.22)";
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 165, 50, 96, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+        ctx.fill();
       });
     }
 
-    // Surveillance corner stamp
-    ctx.fillStyle = "rgba(226,232,240,0.55)";
-    ctx.font = "600 18px monospace";
-    ctx.fillText(`${SCENES[scene].cam}  SIMULATION FEED  ${nowTime()}`, 32, 42);
-    return c.toDataURL("image/jpeg", 0.88);
+    ctx.fillStyle = "rgba(255,255,255,0.45)";
+    ctx.font = "500 16px ui-monospace, Consolas, monospace";
+    ctx.fillText(`SAMPLE · ${SCENES[scene].name} · 1280x720`, 28, 38);
+    return c.toDataURL("image/png");
   }
 
-  function buildDemoResponse(scene) {
-    const jitter = () => (Math.random() - 0.5) * 16;
-    const ms = { elevator: 8.4, night: 9.2, fire: 10.1, riding: 14.3 }[scene] + (Math.random() * 2.2 - 0.8);
+  function buildSampleResponse(scene) {
     if (scene === "elevator") {
       const dets = [
-        { class_id: 0, class_name: "ebike", confidence: 0.924, bbox_xyxy: [345 + jitter(), 295, 658 + jitter(), 578], level: "P1", ...(state.verify ? { riders_count: 2 } : {}) },
-        { class_id: 1, class_name: "bicycle", confidence: 0.812, bbox_xyxy: [765, 348, 1026, 566], level: "INFO" }
+        { class_id: 0, class_name: "ebike", confidence: 0.918, bbox_xyxy: [346, 296, 662, 576], level: "P1", ...(state.verify ? { riders_count: 2 } : {}) },
+        { class_id: 1, class_name: "bicycle", confidence: 0.812, bbox_xyxy: [768, 380, 1030, 570], level: "INFO" }
       ];
-      const alerts = [
-        { level: "P1", type: "ebike_detected", confidence: 0.924, description: "检测到电动自行车违规进入电梯/楼道区域（演示模拟）" }
-      ];
-      if (state.verify) {
-        alerts.push({ level: "P2", type: "double_riding", confidence: 0.924, description: "检测到电动自行车违规双载（2 人）（演示模拟）" });
-      }
-      return { code: 200, message: "success (simulated)", mock_mode: true, scene, model_file: "weights/scene_a_best.pt", imgsz: 640, inference_ms: +ms.toFixed(2), fps_estimate: +(1000 / ms).toFixed(1), detections: dets, alerts };
+      const alerts = [{ level: "P1", type: "ebike_detected", confidence: 0.918, description: "检测到电动自行车进入电梯/楼道区域（样例）" }];
+      if (state.verify) alerts.push({ level: "P2", type: "double_riding", confidence: 0.918, description: "检测到电动自行车双载（2 人）（样例）" });
+      return { code: 200, message: "success", mock_mode: true, scene, model_file: "weights/scene_a_best.pt", imgsz: 640, inference_ms: 8.6, fps_estimate: 116.3, detections: dets, alerts };
     }
     if (scene === "night") {
       return {
-        code: 200, message: "success (simulated)", mock_mode: true, scene, model_file: "weights/scene_night_best.pt", imgsz: 640,
-        inference_ms: +ms.toFixed(2), fps_estimate: +(1000 / ms).toFixed(1),
-        detections: [{ class_id: 0, class_name: "ebike", confidence: 0.879, bbox_xyxy: [340 + jitter(), 298, 662 + jitter(), 576], level: "P1", ...(state.verify ? { riders_count: 1 } : {}) }],
-        alerts: [{ level: "P1", type: "ebike_detected", confidence: 0.879, description: "检测到电动自行车（夜间低照度专版 · 演示模拟）" }]
+        code: 200, message: "success", mock_mode: true, scene, model_file: "weights/scene_night_best.pt", imgsz: 640, inference_ms: 9.1, fps_estimate: 109.9,
+        detections: [{ class_id: 0, class_name: "ebike", confidence: 0.874, bbox_xyxy: [346, 296, 662, 576], level: "P1", ...(state.verify ? { riders_count: 1 } : {}) }],
+        alerts: [{ level: "P1", type: "ebike_detected", confidence: 0.874, description: "检测到电动自行车（夜间专版 · 样例）" }]
       };
     }
     if (scene === "fire") {
-      const dets = [
-        { class_id: 0, class_name: "fire", confidence: 0.896, bbox_xyxy: [460 + jitter(), 295, 678 + jitter(), 525], level: "P0", ...(state.verify ? { verified: true, verify_score: 0.964 } : {}) },
-        { class_id: 1, class_name: "smoke", confidence: 0.783, bbox_xyxy: [665, 135, 915, 365], level: "P0", ...(state.verify ? { verified: true, verify_score: 0.912 } : {}) }
-      ];
       return {
-        code: 200, message: "success (simulated)", mock_mode: true, scene, model_file: "weights/scene_b_best.pt", imgsz: 640,
-        inference_ms: +ms.toFixed(2), fps_estimate: +(1000 / ms).toFixed(1),
-        detections: dets,
+        code: 200, message: "success", mock_mode: true, scene, model_file: "weights/scene_b_best.pt", imgsz: 640, inference_ms: 9.8, fps_estimate: 102.0,
+        detections: [
+          { class_id: 0, class_name: "fire", confidence: 0.896, bbox_xyxy: [468, 302, 672, 534], level: "P0", ...(state.verify ? { verified: true, verify_score: 0.962 } : {}) },
+          { class_id: 1, class_name: "smoke", confidence: 0.784, bbox_xyxy: [660, 162, 912, 348], level: "P0", ...(state.verify ? { verified: true, verify_score: 0.915 } : {}) }
+        ],
         alerts: [
-          { level: "P0", type: "fire_detected", confidence: 0.896, description: `检测到明火核心区域${state.verify ? "（经二级复核确认）" : ""}（演示模拟）` },
-          { level: "P0", type: "smoke_detected", confidence: 0.783, description: `检测到疑似烟雾扩散${state.verify ? "（经二级复核确认）" : ""}（演示模拟）` }
+          { level: "P0", type: "fire_detected", confidence: 0.896, description: `检测到明火核心区域${state.verify ? "（已复核）" : ""}（样例）` },
+          { level: "P0", type: "smoke_detected", confidence: 0.784, description: `检测到疑似烟雾扩散${state.verify ? "（已复核）" : ""}（样例）` }
         ]
       };
     }
     return {
-      code: 200, message: "success (simulated)", mock_mode: true, scene, model_file: "weights/scene_c_best.pt", imgsz: 960,
-      inference_ms: +ms.toFixed(2), fps_estimate: +(1000 / ms).toFixed(1),
+      code: 200, message: "success", mock_mode: true, scene, model_file: "weights/scene_c_best.pt", imgsz: 960, inference_ms: 14.2, fps_estimate: 70.4,
       detections: [
-        { class_id: 1, class_name: "no_helmet", confidence: 0.864, bbox_xyxy: [386 + jitter(), 196, 474 + jitter(), 284], level: "P2" },
-        { class_id: 0, class_name: "helmet", confidence: 0.915, bbox_xyxy: [758, 206, 842, 294], level: "INFO" }
+        { class_id: 1, class_name: "no_helmet", confidence: 0.864, bbox_xyxy: [388, 198, 472, 282], level: "P2" },
+        { class_id: 0, class_name: "helmet", confidence: 0.912, bbox_xyxy: [758, 208, 842, 292], level: "INFO" }
       ],
-      alerts: [{ level: "P2", type: "no_helmet_detected", confidence: 0.864, description: "检测到骑行者未佩戴安全头盔（演示模拟）" }]
+      alerts: [{ level: "P2", type: "no_helmet_detected", confidence: 0.864, description: "检测到骑行者未佩戴头盔（样例）" }]
     };
   }
 
-  function runDemoFrame() {
-    if (!state.demoMode) return;
+  function loadSampleFrame() {
     if (state.mode !== "image") setMode("image");
-    const dataUrl = makeDemoFrameDataUrl(state.scene);
     dom.previewImg.onload = () => {
-      const resp = buildDemoResponse(state.scene);
-      applyInferenceResult(resp, true);
+      renderResult(buildSampleResponse(state.scene), true, `POST /api/detect?scene=${state.scene}`);
     };
-    dom.previewImg.src = dataUrl;
+    dom.previewImg.src = makeSampleImage(state.scene);
   }
 
-  function setDemoMode(on) {
-    state.demoMode = on;
-    dom.btnDemoMode.classList.toggle("active", on);
-    dom.btnDemoMode.innerHTML = on
-      ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12"/></svg>退出离线演示`
-      : `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>离线演示模式`;
-    dom.demoWatermark.classList.toggle("show", on);
-    dom.recDot.classList.toggle("live", on);
-    clearInterval(state.demoTimer);
+  function setSampleMode(on) {
+    state.sampleMode = on;
+    dom.btnSample.classList.toggle("active", on);
+    dom.btnSample.textContent = on ? "退出样例" : "离线样例";
+    dom.sampleTag.hidden = !on;
     if (on) {
       stopCamera();
-      runDemoFrame();
-      state.demoTimer = setInterval(runDemoFrame, 3200);
-      showToast("已进入离线演示模式（右上角标记「演示模拟」，数据非真实推理）");
+      loadSampleFrame();
     } else {
-      dom.recDot.classList.remove("live");
-      updateViewportHeader();
-      renderNodeList();
+      updateOsd();
     }
   }
 
   // ==================== Event Bindings ====================
-  document.querySelectorAll(".scene-pill").forEach((b) => {
-    b.addEventListener("click", () => selectScene(b.dataset.scene));
+  document.querySelectorAll(".scene-tab").forEach((btn) => {
+    btn.addEventListener("click", () => selectScene(btn.dataset.scene));
   });
 
-  document.querySelectorAll(".mode-tab").forEach((b) => {
-    b.addEventListener("click", () => setMode(b.dataset.mode));
+  document.querySelectorAll("[data-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => setMode(btn.dataset.mode));
   });
 
-  document.querySelectorAll(".seg-btn").forEach((b) => {
-    b.addEventListener("click", () => {
-      document.querySelectorAll(".seg-btn").forEach((x) => x.classList.remove("active"));
-      b.classList.add("active");
-      state.overlay = b.dataset.overlay;
-      if (state.overlay === "backend" && !state.lastAnnotatedUrl && state.selectedImageFile && !state.demoMode) {
+  document.querySelectorAll("[data-overlay]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-overlay]").forEach((x) => x.classList.remove("active"));
+      btn.classList.add("active");
+      state.overlay = btn.dataset.overlay;
+      if (state.overlay === "backend" && !state.lastAnnotatedUrl && state.selectedImageFile && !state.sampleMode) {
         runImageDetect();
       } else {
         updateMediaVisibility();
@@ -1082,26 +848,27 @@
     });
   });
 
-  document.querySelectorAll(".tab-btn").forEach((b) => {
-    b.addEventListener("click", () => {
-      document.querySelectorAll(".tab-btn").forEach((x) => x.classList.remove("active"));
-      b.classList.add("active");
-      const target = b.dataset.tab;
-      $("paneTargets").classList.toggle("active", target === "targets");
-      $("paneJson").classList.toggle("active", target === "json");
+  document.querySelectorAll(".insp-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".insp-tab").forEach((x) => x.classList.remove("active"));
+      btn.classList.add("active");
+      const tab = btn.dataset.tab;
+      $("paneResults").classList.toggle("active", tab === "results");
+      $("paneAlerts").classList.toggle("active", tab === "alerts");
+      $("paneRaw").classList.toggle("active", tab === "raw");
     });
   });
 
-  document.querySelectorAll(".filter-pill").forEach((b) => {
-    b.addEventListener("click", () => {
-      document.querySelectorAll(".filter-pill").forEach((x) => x.classList.remove("active"));
-      b.classList.add("active");
-      state.alertFilter = b.dataset.filter;
+  document.querySelectorAll(".filter-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".filter-chip").forEach((x) => x.classList.remove("active"));
+      btn.classList.add("active");
+      state.alertFilter = btn.dataset.filter;
       renderAlerts();
     });
   });
 
-  dom.btnDemoMode.addEventListener("click", () => setDemoMode(!state.demoMode));
+  dom.btnSample.addEventListener("click", () => setSampleMode(!state.sampleMode));
   dom.btnChooseImage.addEventListener("click", () => dom.imageInput.click());
   dom.imageInput.addEventListener("change", (e) => loadImageFile(e.target.files[0]));
   dom.btnRunImage.addEventListener("click", runImageDetect);
@@ -1113,10 +880,10 @@
   dom.btnStartCam.addEventListener("click", startCamera);
   dom.btnStopCam.addEventListener("click", stopCamera);
 
-  dom.emptyState.addEventListener("click", () => {
-    if (state.mode === "image") dom.imageInput.click();
-    else if (state.mode === "video") dom.videoInput.click();
+  dom.btnEmptyUpload.addEventListener("click", () => {
+    if (state.mode === "video") dom.videoInput.click();
     else if (state.mode === "camera") startCamera();
+    else dom.imageInput.click();
   });
 
   dom.confSlider.addEventListener("input", () => {
@@ -1124,42 +891,35 @@
     dom.confValue.textContent = state.conf.toFixed(2);
   });
   dom.confSlider.addEventListener("change", () => {
-    if (state.demoMode) runDemoFrame();
+    if (state.sampleMode) loadSampleFrame();
     else if (state.mode === "image" && state.selectedImageFile) runImageDetect();
   });
 
   dom.verifyToggle.addEventListener("change", () => {
     state.verify = dom.verifyToggle.checked;
-    if (state.demoMode) runDemoFrame();
+    if (state.sampleMode) loadSampleFrame();
     else if (state.mode === "image" && state.selectedImageFile) runImageDetect();
   });
 
-  dom.audioToggle.addEventListener("change", () => {
-    state.audio = dom.audioToggle.checked;
-    if (state.audio) playAlertTone("P1");
-  });
-
-  // Drag & drop
   ["dragenter", "dragover"].forEach((ev) => {
-    dom.viewportStage.addEventListener(ev, (e) => {
+    dom.monitorStage.addEventListener(ev, (e) => {
       e.preventDefault();
-      dom.viewportStage.classList.add("dragover");
+      dom.monitorStage.classList.add("dragover");
     });
   });
   ["dragleave", "drop"].forEach((ev) => {
-    dom.viewportStage.addEventListener(ev, (e) => {
+    dom.monitorStage.addEventListener(ev, (e) => {
       e.preventDefault();
-      dom.viewportStage.classList.remove("dragover");
+      dom.monitorStage.classList.remove("dragover");
     });
   });
-  dom.viewportStage.addEventListener("drop", (e) => {
+  dom.monitorStage.addEventListener("drop", (e) => {
     const file = e.dataTransfer?.files?.[0];
     if (!file) return;
     if (file.type.startsWith("video/")) loadVideoFile(file);
     else loadImageFile(file);
   });
 
-  // Ctrl+V clipboard screenshot paste
   document.addEventListener("paste", (e) => {
     const items = e.clipboardData?.items || [];
     for (const item of items) {
@@ -1167,47 +927,43 @@
         const file = item.getAsFile();
         if (file) {
           loadImageFile(file);
-          showToast("已从剪贴板导入截图并开始推理");
+          toast("已粘贴截图并开始检测");
           break;
         }
       }
     }
   });
 
-  // Copy JSON / Export / Clear Alerts
   dom.btnCopyJson.addEventListener("click", async () => {
-    if (!state.lastResponse) return showToast("暂无可复制的 JSON 报文", true);
+    if (!state.lastResponse) return toast("暂无可复制的报文", true);
     try {
       await navigator.clipboard.writeText(JSON.stringify(state.lastResponse, null, 2));
-      showToast("已复制 Flask JSON 报文");
+      toast("已复制 JSON 报文");
     } catch (_) {
-      showToast("复制失败，请手动选中复制", true);
+      toast("复制失败", true);
     }
   });
 
   dom.btnExportAlerts.addEventListener("click", () => {
-    if (!state.alerts.length) return showToast("暂无告警记录可导出", true);
+    if (!state.alerts.length) return toast("暂无告警可导出", true);
     const blob = new Blob([JSON.stringify(state.alerts, null, 2)], { type: "application/json;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `ridesense_alerts_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
     a.click();
-    showToast("已导出告警记录 JSON");
+    toast("已导出告警记录");
   });
 
   dom.btnClearAlerts.addEventListener("click", () => {
     state.alerts = [];
-    state.sceneAlertCounts = { elevator: 0, night: 0, fire: 0, riding: 0 };
     renderAlerts();
-    renderNodeList();
-    showToast("已清空告警流水");
+    toast("已清空告警记录");
   });
 
   // ==================== Boot ====================
-  const healthLink = $("healthLink");
-  if (healthLink) healthLink.href = `${API_BASE}/api/health`;
-  renderNodeList();
-  updateViewportHeader();
-  fetchHealth();
-  setInterval(fetchHealth, 10000);
+  dom.healthLink.href = `${API_BASE}/api/health`;
+  renderModelTable();
+  updateOsd();
+  checkHealth();
+  setInterval(checkHealth, 10000);
 })();
