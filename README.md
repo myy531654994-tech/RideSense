@@ -54,8 +54,10 @@ ridesense/                          # 仓库根目录
 │       ├── scene_night_n1.yaml
 │       ├── scene_night_n2.yaml
 │       ├── make_night.py
-│       ├── server.py               # Flask RESTful JSON 服务 (:5000)
-│       ├── webui.py                # Gradio 交互前端 (:7860)
+│       ├── server.py               # Flask RESTful JSON 服务 + 安防指挥大屏 (:5000)
+│       ├── templates/
+│       │   └── dashboard.html      # 零依赖深色 SOC 安防监测指挥大屏
+│       ├── webui.py                # Gradio 交互前端（可选，:7860）
 │       └── report/
 ├── weights/                        # 各成员最终最优权重（均 < 100MB，随 Git 管理）
 ├── datasets/                       # ★ 本地数据集目录（已在 .gitignore 中忽略，严禁推送）
@@ -123,12 +125,13 @@ python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_
 ### 3.3 启动服务
 
 ```bash
-# 终端 1：启动 Flask 推理服务 (默认端口 5000)
+# 终端 1：启动 Flask 推理服务（默认端口 5000）
+# 启动后直接打开 http://127.0.0.1:5000 即可进入「驭见 · RideSense 安防监测指挥大屏」
 # 注：Day 1~3 默认 USE_MOCK_WEIGHTS = True（使用 yolo26n.pt 占位跑通接口），
 #     Day 4 收齐全组权重后在 members/m6_deploy/server.py 中改为 False。
 python members/m6_deploy/server.py
 
-# 终端 2：启动 Gradio 交互前端 (默认端口 7860，纯 HTTP 调 Flask，不重复占显存)
+# （可选）终端 2：启动 Gradio 交互前端 (默认端口 7860，纯 HTTP 调 Flask，不重复占显存)
 python members/m6_deploy/webui.py
 ```
 

@@ -1,0 +1,2746 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>驭见 · RideSense — 电动自行车全场景 AI 安全监测指挥中心</title>
+<style>
+  :root {
+    --bg-base: #060b16;
+    --bg-panel: rgba(12, 21, 40, 0.88);
+    --bg-card: rgba(15, 27, 50, 0.85);
+    --bg-card-hover: rgba(22, 39, 70, 0.92);
+    --bg-input: #081020;
+    --border: #1e3154;
+    --border-bright: #2e4d80;
+    --text-primary: #eaf2ff;
+    --text-secondary: #8ea6c8;
+    --text-muted: #5b7396;
+    --accent: #38bdf8;
+    --accent-dim: rgba(56, 189, 248, 0.14);
+    --p0: #ff3b5c;
+    --p0-dim: rgba(255, 59, 92, 0.16);
+    --p1: #ff9f1c;
+    --p1-dim: rgba(255, 159, 28, 0.16);
+    --p2: #facc15;
+    --p2-dim: rgba(250, 204, 21, 0.16);
+    --info: #10b981;
+    --info-dim: rgba(16, 185, 129, 0.16);
+    --radius: 10px;
+    --radius-sm: 6px;
+    --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, "Liberation Mono", Menlo, monospace;
+    --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    height: 100%;
+    background-color: var(--bg-base);
+    color: var(--text-primary);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 1.45;
+    overflow-x: hidden;
+  }
+
+  body {
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(56, 189, 248, 0.12), transparent 60%),
+      radial-gradient(ellipse 40% 35% at 92% 95%, rgba(255, 59, 92, 0.06), transparent 65%),
+      linear-gradient(rgba(56, 189, 248, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56, 189, 248, 0.03) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+
+  /* Custom thin scrollbars */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #23385c; border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #35548a; }
+
+  .num {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ==================== Top Command Bar ==================== */
+  .topbar {
+    height: 60px;
+    padding: 0 18px;
+    background: linear-gradient(180deg, rgba(10, 19, 36, 0.96), rgba(7, 13, 25, 0.92));
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    backdrop-filter: blur(10px);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    flex-shrink: 0;
+  }
+
+  .brand-logo {
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(16, 185, 129, 0.12));
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.22);
+  }
+
+  .brand-title {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    background: linear-gradient(90deg, #f0f9ff, #7dd3fc);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    line-height: 1.15;
+  }
+
+  .brand-sub {
+    font-size: 11px;
+    color: var(--text-secondary);
+    letter-spacing: 0.4px;
+    margin-top: 2px;
+  }
+
+  .scene-pills {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(6, 11, 22, 0.7);
+    padding: 4px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+  }
+
+  .scene-pill {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    padding: 5px 11px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    font-family: var(--sans);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+  }
+
+  .scene-pill:hover {
+    color: var(--text-primary);
+    background: rgba(56, 189, 248, 0.08);
+  }
+
+  .scene-pill.active {
+    color: #fff;
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.24), rgba(14, 116, 144, 0.28));
+    border-color: rgba(56, 189, 248, 0.6);
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.18);
+  }
+
+  .lvl-dot {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-family: var(--mono);
+  }
+  .lvl-dot.P0 { background: var(--p0-dim); color: var(--p0); border: 1px solid rgba(255,59,92,0.45); }
+  .lvl-dot.P1 { background: var(--p1-dim); color: var(--p1); border: 1px solid rgba(255,159,28,0.45); }
+  .lvl-dot.P2 { background: var(--p2-dim); color: var(--p2); border: 1px solid rgba(250,204,21,0.45); }
+  .lvl-dot.INFO { background: var(--info-dim); color: var(--info); border: 1px solid rgba(16,185,129,0.45); }
+
+  .top-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    border: 1px solid var(--border);
+    background: rgba(12, 21, 40, 0.8);
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+
+  .status-pill .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--text-muted);
+  }
+  .status-pill.online { border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; }
+  .status-pill.online .dot { background: var(--info); box-shadow: 0 0 8px var(--info); animation: pulse-dot 2s infinite; }
+  .status-pill.offline { border-color: rgba(255, 59, 92, 0.45); color: #fda4af; }
+  .status-pill.offline .dot { background: var(--p0); }
+  .status-pill.mock { border-color: rgba(250, 204, 21, 0.45); color: #fde047; }
+  .status-pill.real { border-color: rgba(56, 189, 248, 0.45); color: #7dd3fc; }
+  .status-pill.verify-on { border-color: rgba(16, 185, 129, 0.38); color: #6ee7b7; }
+
+  .clock {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: #cde3ff;
+    padding: 4px 9px;
+    background: rgba(6, 11, 22, 0.75);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+
+  .btn-demo {
+    border: 1px solid rgba(56, 189, 248, 0.55);
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(14, 165, 233, 0.08));
+    color: #7dd3fc;
+    padding: 5px 11px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: var(--sans);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.18s;
+    white-space: nowrap;
+  }
+  .btn-demo:hover {
+    background: rgba(56, 189, 248, 0.25);
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.28);
+    color: #fff;
+  }
+  .btn-demo.active {
+    background: linear-gradient(135deg, rgba(250, 204, 21, 0.24), rgba(245, 158, 11, 0.14));
+    border-color: rgba(250, 204, 21, 0.75);
+    color: #fef08a;
+    box-shadow: 0 0 14px rgba(250, 204, 21, 0.24);
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.85); }
+  }
+
+  /* ==================== Main 3-Column Layout ==================== */
+  .main-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr) 320px;
+    gap: 12px;
+    padding: 12px 14px 14px;
+    min-height: calc(100vh - 60px);
+  }
+
+  .panel {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    backdrop-filter: blur(8px);
+    box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.08), 0 8px 24px rgba(0, 0, 0, 0.32);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .panel-header {
+    padding: 10px 13px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: rgba(8, 15, 30, 0.65);
+  }
+
+  .panel-title {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    color: #d8e9ff;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .panel-title::before {
+    content: "";
+    width: 3px;
+    height: 12px;
+    background: var(--accent);
+    border-radius: 2px;
+    box-shadow: 0 0 8px var(--accent);
+  }
+
+  .panel-body {
+    padding: 11px 12px;
+    overflow-y: auto;
+    flex: 1;
+  }
+
+  .col-left, .col-right {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+  }
+
+  .col-center {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* ==================== Left: Scene Nodes ==================== */
+  .node-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .node-card {
+    padding: 9px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+
+  .node-card:hover {
+    background: var(--bg-card-hover);
+    border-color: var(--border-bright);
+  }
+
+  .node-card.active {
+    border-color: rgba(56, 189, 248, 0.72);
+    background: linear-gradient(135deg, rgba(16, 40, 74, 0.92), rgba(11, 24, 46, 0.92));
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.16);
+  }
+
+  .node-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+
+  .node-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .cam-id {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--accent);
+    background: var(--accent-dim);
+    padding: 1px 5px;
+    border-radius: 3px;
+  }
+
+  .node-count {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .node-count.has-alert { color: var(--p1); font-weight: 700; }
+
+  .node-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 10.5px;
+    color: var(--text-secondary);
+    font-family: var(--mono);
+  }
+
+  .node-file {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 150px;
+  }
+
+  .badge-backend {
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-size: 9.5px;
+    text-transform: uppercase;
+    font-weight: 700;
+    border: 1px solid var(--border-bright);
+    color: var(--text-secondary);
+  }
+  .badge-backend.onnx { color: #6ee7b7; border-color: rgba(16,185,129,0.5); background: var(--info-dim); }
+  .badge-backend.pytorch { color: #7dd3fc; border-color: rgba(56,189,248,0.5); background: var(--accent-dim); }
+  .badge-backend.pytorch_mock { color: #fde047; border-color: rgba(250,204,21,0.5); background: var(--p2-dim); }
+
+  /* ==================== Left: Input Mode & Controls ==================== */
+  .mode-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+    margin-bottom: 10px;
+  }
+
+  .mode-tab {
+    border: 1px solid var(--border);
+    background: var(--bg-input);
+    color: var(--text-secondary);
+    padding: 6px 4px;
+    border-radius: var(--radius-sm);
+    font-size: 11.5px;
+    cursor: pointer;
+    font-family: var(--sans);
+    transition: all 0.16s;
+    text-align: center;
+  }
+  .mode-tab:hover { color: var(--text-primary); border-color: var(--border-bright); }
+  .mode-tab.active {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .mode-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin-bottom: 12px;
+  }
+
+  .btn {
+    border: 1px solid var(--border-bright);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    padding: 7px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    font-family: var(--sans);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all 0.16s;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--bg-card-hover);
+    border-color: var(--accent);
+  }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .btn-primary {
+    background: linear-gradient(135deg, #0284c7, #0ea5e9);
+    border-color: #38bdf8;
+    color: #fff;
+    font-weight: 600;
+    box-shadow: 0 0 14px rgba(14, 165, 233, 0.28);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: linear-gradient(135deg, #0369a1, #38bdf8);
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.42);
+  }
+
+  .btn-danger {
+    background: rgba(255, 59, 92, 0.16);
+    border-color: rgba(255, 59, 92, 0.6);
+    color: #fda4af;
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: rgba(255, 59, 92, 0.28);
+    color: #fff;
+  }
+
+  .btn-sm {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  .btn-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .hint-box {
+    font-size: 11px;
+    color: var(--text-secondary);
+    background: rgba(6, 11, 22, 0.55);
+    border: 1px dashed var(--border-bright);
+    border-radius: var(--radius-sm);
+    padding: 6px 8px;
+    line-height: 1.4;
+  }
+
+  .control-group {
+    border-top: 1px solid rgba(30, 49, 84, 0.7);
+    padding-top: 10px;
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .ctrl-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .ctrl-label {
+    font-size: 12px;
+    color: #cbdcf5;
+  }
+
+  .ctrl-value {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    height: 4px;
+    border-radius: 2px;
+    background: #1a2d4d;
+    outline: none;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  /* Switch toggle */
+  .switch {
+    position: relative;
+    display: inline-block;
+    width: 36px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute;
+    inset: 0;
+    cursor: pointer;
+    background: #1b2c49;
+    border: 1px solid var(--border-bright);
+    border-radius: 999px;
+    transition: 0.2s;
+  }
+  .slider::before {
+    content: "";
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    left: 2px;
+    top: 2px;
+    background: #9eb3d1;
+    border-radius: 50%;
+    transition: 0.2s;
+  }
+  .switch input:checked + .slider {
+    background: rgba(56, 189, 248, 0.28);
+    border-color: var(--accent);
+  }
+  .switch input:checked + .slider::before {
+    transform: translateX(16px);
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+  }
+
+  .seg-group {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 11px;
+    padding: 4px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: var(--sans);
+  }
+  .seg-btn.active {
+    background: rgba(56, 189, 248, 0.22);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .spark-wrap {
+    margin-top: 2px;
+  }
+  .spark-stats {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-bottom: 4px;
+  }
+  .spark-svg {
+    width: 100%;
+    height: 66px;
+    display: block;
+    background: rgba(6, 11, 22, 0.72);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+
+  /* ==================== Center: KPI Strip ==================== */
+  .kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+
+  .kpi-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .kpi-card::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.7), transparent);
+  }
+
+  .kpi-card.risk-P0 {
+    border-color: rgba(255, 59, 92, 0.8);
+    box-shadow: 0 0 22px rgba(255, 59, 92, 0.24);
+    animation: alarm-glow 1.6s ease-in-out infinite;
+  }
+  .kpi-card.risk-P0::after { background: linear-gradient(90deg, transparent, var(--p0), transparent); }
+  .kpi-card.risk-P1 { border-color: rgba(255, 159, 28, 0.72); }
+  .kpi-card.risk-P1::after { background: linear-gradient(90deg, transparent, var(--p1), transparent); }
+  .kpi-card.risk-P2 { border-color: rgba(250, 204, 21, 0.72); }
+  .kpi-card.risk-P2::after { background: linear-gradient(90deg, transparent, var(--p2), transparent); }
+  .kpi-card.risk-INFO::after { background: linear-gradient(90deg, transparent, var(--info), transparent); }
+
+  @keyframes alarm-glow {
+    0%, 100% { box-shadow: 0 0 12px rgba(255, 59, 92, 0.18); }
+    50% { box-shadow: 0 0 26px rgba(255, 59, 92, 0.45); }
+  }
+
+  .kpi-label {
+    font-size: 11px;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .kpi-val-row {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    margin-top: 5px;
+  }
+
+  .kpi-val {
+    font-family: var(--mono);
+    font-size: 24px;
+    font-weight: 700;
+    color: #f0f9ff;
+    line-height: 1.1;
+  }
+
+  .kpi-unit {
+    font-size: 11px;
+    color: var(--text-secondary);
+    font-family: var(--mono);
+  }
+
+  .kpi-tag {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-family: var(--sans);
+  }
+  .kpi-tag.ok { background: var(--info-dim); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.4); }
+  .kpi-tag.warn { background: var(--p1-dim); color: #fcd34d; border: 1px solid rgba(255,159,28,0.45); }
+  .kpi-tag.crit { background: var(--p0-dim); color: #fda4af; border: 1px solid rgba(255,59,92,0.5); }
+
+  /* ==================== Center: Surveillance Viewport ==================== */
+  .viewport-panel {
+    flex: 1.35;
+    min-height: 360px;
+  }
+
+  .viewport-bar {
+    padding: 8px 13px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(8, 15, 30, 0.72);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+  }
+
+  .cam-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .rec-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-muted);
+  }
+  .rec-dot.live {
+    background: var(--p0);
+    box-shadow: 0 0 8px var(--p0);
+    animation: pulse-dot 1.1s infinite;
+  }
+
+  .demo-watermark {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #fef08a;
+    background: rgba(250, 204, 21, 0.16);
+    border: 1px solid rgba(250, 204, 21, 0.5);
+    padding: 1px 7px;
+    border-radius: 4px;
+    display: none;
+  }
+  .demo-watermark.show { display: inline-block; }
+
+  .viewport-stage {
+    position: relative;
+    flex: 1;
+    min-height: 320px;
+    background:
+      radial-gradient(circle at 50% 50%, rgba(16, 33, 62, 0.55), rgba(4, 8, 16, 0.96)),
+      linear-gradient(rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
+    background-size: 100% 100%, 40px 40px, 40px 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .viewport-stage.dragover {
+    outline: 2px dashed var(--accent);
+    outline-offset: -8px;
+    background-color: rgba(14, 116, 144, 0.18);
+  }
+
+  /* Tactical corner brackets */
+  .corner {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    border-color: rgba(56, 189, 248, 0.65);
+    border-style: solid;
+    pointer-events: none;
+    z-index: 8;
+  }
+  .corner.tl { top: 10px; left: 10px; border-width: 2px 0 0 2px; }
+  .corner.tr { top: 10px; right: 10px; border-width: 2px 2px 0 0; }
+  .corner.bl { bottom: 10px; left: 10px; border-width: 0 0 2px 2px; }
+  .corner.br { bottom: 10px; right: 10px; border-width: 0 2px 2px 0; }
+
+  .media-wrap {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #previewImg, #backendImg, #camVideo, #resultVideo {
+    max-width: 100%;
+    max-height: 100%;
+    display: none;
+    object-fit: contain;
+  }
+
+  #hudCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 10px;
+    padding: 24px;
+    color: var(--text-secondary);
+    z-index: 3;
+    cursor: pointer;
+  }
+
+  .empty-icon {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    border: 1px solid rgba(56, 189, 248, 0.38);
+    background: rgba(56, 189, 248, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 24px rgba(56, 189, 248, 0.14);
+  }
+
+  .empty-title {
+    font-size: 14px;
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .empty-sub {
+    font-size: 12px;
+    color: var(--text-muted);
+    max-width: 360px;
+  }
+
+  .scan-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(6, 11, 22, 0.72);
+    backdrop-filter: blur(3px);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    z-index: 12;
+  }
+  .scan-overlay.show { display: flex; }
+
+  .scan-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    box-shadow: 0 0 14px var(--accent);
+    animation: scan-move 1.8s linear infinite;
+  }
+  @keyframes scan-move {
+    0% { top: 0%; }
+    100% { top: 100%; }
+  }
+
+  .spinner {
+    width: 34px;
+    height: 34px;
+    border: 3px solid rgba(56, 189, 248, 0.22);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ==================== Center: Inspector Tabs ==================== */
+  .inspector-panel {
+    height: 225px;
+    flex-shrink: 0;
+  }
+
+  .tab-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(8, 15, 30, 0.7);
+  }
+
+  .tabs {
+    display: flex;
+    gap: 4px;
+  }
+
+  .tab-btn {
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    padding: 8px 12px;
+    font-size: 12px;
+    font-family: var(--sans);
+    cursor: pointer;
+    transition: all 0.16s;
+  }
+  .tab-btn:hover { color: var(--text-primary); }
+  .tab-btn.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+    font-weight: 600;
+  }
+
+  .tab-pane {
+    display: none;
+    height: calc(100% - 36px);
+    overflow: auto;
+    padding: 8px 12px;
+  }
+  .tab-pane.active { display: block; }
+
+  table.det-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11.5px;
+  }
+  table.det-table th {
+    text-align: left;
+    color: var(--text-muted);
+    font-weight: 600;
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    background: #0c1528;
+  }
+  table.det-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid rgba(30, 49, 84, 0.5);
+    color: #d6e4f8;
+  }
+  table.det-table tr:hover td { background: rgba(56, 189, 248, 0.05); }
+
+  .conf-bar-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: 110px;
+  }
+  .conf-track {
+    flex: 1;
+    height: 6px;
+    background: #172742;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .conf-fill {
+    height: 100%;
+    border-radius: 3px;
+    background: var(--accent);
+  }
+
+  .json-pre {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-all;
+    color: #c7d9f2;
+    background: rgba(5, 10, 20, 0.72);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+  }
+  .jk { color: #7dd3fc; }
+  .js { color: #86efac; }
+  .jn { color: #fcd34d; }
+  .jb { color: #f472b6; }
+  .jl { color: #94a3b8; }
+
+  /* ==================== Right: Alert Command Panel ==================== */
+  .sev-cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+    margin-bottom: 9px;
+  }
+
+  .sev-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 8px 6px;
+    text-align: center;
+  }
+  .sev-card.P0 { border-top: 2px solid var(--p0); }
+  .sev-card.P1 { border-top: 2px solid var(--p1); }
+  .sev-card.P2 { border-top: 2px solid var(--p2); }
+
+  .sev-num {
+    font-family: var(--mono);
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+  .sev-card.P0 .sev-num { color: var(--p0); }
+  .sev-card.P1 .sev-num { color: var(--p1); }
+  .sev-card.P2 .sev-num { color: var(--p2); }
+  .sev-lbl { font-size: 10px; color: var(--text-secondary); margin-top: 2px; }
+
+  .dist-bar {
+    height: 8px;
+    border-radius: 999px;
+    background: #14223b;
+    overflow: hidden;
+    display: flex;
+    margin-bottom: 10px;
+    border: 1px solid rgba(30, 49, 84, 0.8);
+  }
+  .dist-seg { height: 100%; transition: width 0.28s ease; }
+  .dist-seg.P0 { background: var(--p0); }
+  .dist-seg.P1 { background: var(--p1); }
+  .dist-seg.P2 { background: var(--p2); }
+
+  .filter-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 9px;
+  }
+
+  .filter-pills {
+    display: flex;
+    gap: 4px;
+  }
+
+  .filter-pill {
+    border: 1px solid var(--border);
+    background: var(--bg-input);
+    color: var(--text-secondary);
+    font-size: 10.5px;
+    padding: 3px 7px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: var(--sans);
+  }
+  .filter-pill.active {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .alert-feed {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    max-height: calc(100vh - 365px);
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+
+  .alert-item {
+    background: rgba(11, 20, 38, 0.9);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    animation: fade-slide 0.22s ease;
+  }
+  .alert-item.P0 { border-left-color: var(--p0); background: linear-gradient(90deg, rgba(255,59,92,0.12), rgba(11,20,38,0.92)); }
+  .alert-item.P1 { border-left-color: var(--p1); background: linear-gradient(90deg, rgba(255,159,28,0.10), rgba(11,20,38,0.92)); }
+  .alert-item.P2 { border-left-color: var(--p2); background: linear-gradient(90deg, rgba(250,204,21,0.09), rgba(11,20,38,0.92)); }
+
+  @keyframes fade-slide {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .alert-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 3px;
+  }
+
+  .alert-scene {
+    font-size: 10.5px;
+    color: var(--text-secondary);
+    font-family: var(--mono);
+  }
+
+  .alert-desc {
+    font-size: 12px;
+    color: #eaf2ff;
+    margin-bottom: 3px;
+  }
+
+  .alert-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: var(--text-muted);
+    font-family: var(--mono);
+  }
+
+  .alert-empty {
+    text-align: center;
+    color: var(--text-muted);
+    padding: 36px 12px;
+    font-size: 12px;
+  }
+
+  .right-footer {
+    border-top: 1px solid var(--border);
+    padding: 9px 12px;
+    background: rgba(8, 15, 30, 0.72);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+  }
+
+  .footer-link {
+    color: var(--accent);
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .footer-link:hover { text-decoration: underline; }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    background: rgba(12, 23, 44, 0.96);
+    border: 1px solid var(--accent);
+    color: #eaf2ff;
+    padding: 9px 14px;
+    border-radius: 7px;
+    font-size: 12px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    transform: translateY(10px);
+    pointer-events: none;
+    transition: all 0.22s ease;
+    z-index: 200;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.err { border-color: var(--p0); color: #fecdd3; }
+
+  /* Responsive */
+  @media (max-width: 1280px) {
+    .main-grid {
+      grid-template-columns: 250px minmax(0, 1fr) 280px;
+    }
+    .scene-pill { padding: 4px 8px; font-size: 11.5px; }
+  }
+  @media (max-width: 1080px) {
+    .topbar { height: auto; flex-wrap: wrap; padding: 8px 12px; }
+    .main-grid { grid-template-columns: 1fr; }
+    .kpi-strip { grid-template-columns: repeat(2, 1fr); }
+    .alert-feed { max-height: 320px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ==================== Top Command Bar ==================== -->
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-logo" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+        <path d="M12 2L4 5.5V11.2C4 16.4 7.4 20.9 12 22.3C16.6 20.9 20 16.4 20 11.2V5.5L12 2Z" stroke="#38bdf8" stroke-width="1.8" fill="rgba(56,189,248,0.12)"/>
+        <circle cx="12" cy="11.5" r="3.6" stroke="#7dd3fc" stroke-width="1.6"/>
+        <circle cx="12" cy="11.5" r="1.3" fill="#10b981"/>
+        <path d="M12 6.2V7.9M12 15.1V16.8M6.7 11.5H8.4M15.6 11.5H17.3" stroke="#38bdf8" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div>
+      <div class="brand-title">驭见 · RideSense</div>
+      <div class="brand-sub">电动自行车全场景 AI 安全监测指挥中心</div>
+    </div>
+  </div>
+
+  <nav class="scene-pills" aria-label="监测场景切换">
+    <button class="scene-pill active" data-scene="elevator">
+      电梯入梯 <span class="lvl-dot P1">P1</span>
+    </button>
+    <button class="scene-pill" data-scene="night">
+      夜间暗光 <span class="lvl-dot P1">P1</span>
+    </button>
+    <button class="scene-pill" data-scene="fire">
+      消防明火 <span class="lvl-dot P0">P0</span>
+    </button>
+    <button class="scene-pill" data-scene="riding">
+      骑行头盔 <span class="lvl-dot P2">P2</span>
+    </button>
+  </nav>
+
+  <div class="top-status">
+    <span class="status-pill" id="engineStatus"><span class="dot"></span>检测后端中...</span>
+    <span class="status-pill" id="modeBadge">权重未知</span>
+    <span class="status-pill" id="verifyBadge">复核未检测</span>
+    <span class="clock" id="liveClock">00:00:00</span>
+    <button class="btn-demo" id="btnDemoMode" title="无需启动 GPU 即可预览完整监测画面与告警流程">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+      离线演示模式
+    </button>
+  </div>
+</header>
+
+<!-- ==================== Main 3-Column Command Center ==================== -->
+<main class="main-grid">
+
+  <!-- LEFT COLUMN -->
+  <aside class="col-left">
+    <!-- Scene Nodes -->
+    <section class="panel">
+      <div class="panel-header">
+        <span class="panel-title">监测节点状态 (4 场景)</span>
+        <span class="num" style="font-size:10.5px;color:var(--text-muted);" id="onlineNodesText">0/4</span>
+      </div>
+      <div class="panel-body">
+        <div class="node-list" id="nodeList"></div>
+      </div>
+    </section>
+
+    <!-- Controls -->
+    <section class="panel" style="flex:1;">
+      <div class="panel-header">
+        <span class="panel-title">接入与推理控制</span>
+      </div>
+      <div class="panel-body">
+        <div class="mode-tabs" role="tablist">
+          <button class="mode-tab active" data-mode="image">图片检测</button>
+          <button class="mode-tab" data-mode="video">视频分析</button>
+          <button class="mode-tab" data-mode="camera">实时摄像头</button>
+        </div>
+
+        <!-- Image mode controls -->
+        <div class="mode-actions" id="actionsImage">
+          <input type="file" id="imageInput" accept="image/*" hidden />
+          <div class="btn-row">
+            <button class="btn" id="btnChooseImage">选择图片</button>
+            <button class="btn btn-primary" id="btnRunImage" disabled>立即推理</button>
+          </div>
+          <div class="hint-box">支持点击上传、拖拽图片到监控画面，或直接按 <span class="num" style="color:var(--accent);">Ctrl+V</span> 粘贴截图。</div>
+        </div>
+
+        <!-- Video mode controls -->
+        <div class="mode-actions" id="actionsVideo" style="display:none;">
+          <input type="file" id="videoInput" accept="video/mp4,video/webm,video/quicktime,video/*" hidden />
+          <div class="btn-row">
+            <button class="btn" id="btnChooseVideo">选择视频</button>
+            <button class="btn btn-primary" id="btnRunVideo" disabled>分析视频</button>
+          </div>
+          <div class="hint-box" id="videoFileHint">上传 MP4 后调用 <span class="num">/api/detect/video</span> 逐帧分析并返回可播结果。</div>
+        </div>
+
+        <!-- Camera mode controls -->
+        <div class="mode-actions" id="actionsCamera" style="display:none;">
+          <div class="btn-row">
+            <button class="btn btn-primary" id="btnStartCam">开启摄像头</button>
+            <button class="btn btn-danger" id="btnStopCam" disabled>停止采集</button>
+          </div>
+          <div class="hint-box">逐帧采样发送至 <span class="num">/api/detect</span>，同步在视频层绘制实时 HUD 战术检测框。</div>
+        </div>
+
+        <!-- Inference parameters -->
+        <div class="control-group">
+          <div>
+            <div class="ctrl-row" style="margin-bottom:5px;">
+              <span class="ctrl-label">置信度阈值 (conf)</span>
+              <span class="ctrl-value" id="confValue">0.35</span>
+            </div>
+            <input type="range" id="confSlider" min="0.10" max="0.90" step="0.05" value="0.35" />
+          </div>
+
+          <div class="ctrl-row">
+            <div>
+              <div class="ctrl-label">二级复核 / 双载 (verify)</div>
+              <div style="font-size:10.5px;color:var(--text-muted);" id="verifyHelper">elevator/night: count_riders 双载判定</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="verifyToggle" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div>
+            <div class="ctrl-label" style="margin-bottom:5px;">画面叠加模式</div>
+            <div class="seg-group">
+              <button class="seg-btn active" data-overlay="hud">HUD 战术框 (JSON)</button>
+              <button class="seg-btn" data-overlay="backend">后端标注图</button>
+            </div>
+          </div>
+
+          <div class="ctrl-row">
+            <div>
+              <div class="ctrl-label">P0/P1 声光告警音</div>
+              <div style="font-size:10.5px;color:var(--text-muted);">Web Audio 合成，默认静音</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="audioToggle" />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Latency Sparkline -->
+        <div class="control-group spark-wrap">
+          <div class="spark-stats">
+            <span>推理耗时趋势 (近 20 次)</span>
+            <span class="num" style="color:var(--accent);" id="sparkAvg">均值 -- ms</span>
+          </div>
+          <svg class="spark-svg" id="sparkSvg" viewBox="0 0 240 66" preserveAspectRatio="none">
+            <line x1="0" y1="33" x2="240" y2="33" stroke="rgba(56,189,248,0.16)" stroke-dasharray="3 3" stroke-width="1"/>
+            <text x="8" y="37" fill="#4f6687" font-size="9.5" font-family="monospace">等待推理数据...</text>
+          </svg>
+        </div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- CENTER COLUMN -->
+  <section class="col-center">
+    <!-- KPI Strip -->
+    <div class="kpi-strip">
+      <div class="kpi-card" id="kpiLatencyCard">
+        <div class="kpi-label">
+          <span>单帧推理延迟</span>
+          <span class="kpi-tag ok" id="kpiRealtimeTag">待测</span>
+        </div>
+        <div class="kpi-val-row">
+          <span class="kpi-val" id="kpiLatency">--</span>
+          <span class="kpi-unit">ms</span>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">
+          <span>估算推理吞吐</span>
+          <span class="kpi-unit" id="kpiImgszTag">imgsz=640</span>
+        </div>
+        <div class="kpi-val-row">
+          <span class="kpi-val" id="kpiFps">--</span>
+          <span class="kpi-unit">FPS</span>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">
+          <span>当前检出目标数</span>
+          <span class="kpi-unit" id="kpiBackendTag">--</span>
+        </div>
+        <div class="kpi-val-row">
+          <span class="kpi-val" id="kpiCount">0</span>
+          <span class="kpi-unit">objects</span>
+        </div>
+      </div>
+      <div class="kpi-card" id="kpiRiskCard">
+        <div class="kpi-label">
+          <span>最高风险等级</span>
+          <span class="kpi-unit" id="kpiAlertCount">0 alerts</span>
+        </div>
+        <div class="kpi-val-row">
+          <span class="kpi-val" id="kpiRisk" style="font-size:20px;">安全正常</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Surveillance Viewport -->
+    <section class="panel viewport-panel">
+      <div class="viewport-bar">
+        <div class="cam-info">
+          <span class="rec-dot" id="recDot"></span>
+          <span class="cam-id" id="vpCamId">CAM-01</span>
+          <strong id="vpSceneLabel" style="color:#eaf2ff;">电梯轿厢入梯监控</strong>
+          <span class="demo-watermark" id="demoWatermark">演示模拟</span>
+        </div>
+        <div class="num" style="font-size:11px;color:var(--text-secondary);" id="vpMeta">
+          scene=elevator · model=-- · 1280×720
+        </div>
+      </div>
+
+      <div class="viewport-stage" id="viewportStage">
+        <div class="corner tl"></div>
+        <div class="corner tr"></div>
+        <div class="corner bl"></div>
+        <div class="corner br"></div>
+
+        <div class="media-wrap" id="mediaWrap">
+          <img id="previewImg" alt="待测画面" />
+          <img id="backendImg" alt="后端标注画面" />
+          <video id="camVideo" autoplay playsinline muted></video>
+          <video id="resultVideo" controls playsinline></video>
+          <canvas id="hudCanvas"></canvas>
+
+          <div class="empty-state" id="emptyState">
+            <div class="empty-icon">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="1.7">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+            </div>
+            <div class="empty-title">上传图片 / 视频，或点击右上角「离线演示模式」</div>
+            <div class="empty-sub">支持拖拽文件到此区域、Ctrl+V 粘贴截图，或切换至「实时摄像头」直接调用本机镜头监测。</div>
+          </div>
+        </div>
+
+        <div class="scan-overlay" id="scanOverlay">
+          <div class="scan-line"></div>
+          <div class="spinner"></div>
+          <div id="scanText" style="font-size:13px;color:#cde3ff;font-weight:600;">正在调用 Flask 推理引擎...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Inspector Tabs -->
+    <section class="panel inspector-panel">
+      <div class="tab-bar">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="targets">当前目标明细 <span class="num" id="tabTargetCnt">(0)</span></button>
+          <button class="tab-btn" data-tab="json">Flask JSON 报文</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="num" style="font-size:10.5px;color:var(--text-muted);" id="reqSummary">尚未发起请求</span>
+          <button class="btn btn-sm" id="btnCopyJson">复制 JSON</button>
+        </div>
+      </div>
+
+      <div class="tab-pane active" id="paneTargets">
+        <table class="det-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>类别</th>
+              <th>风险等级</th>
+              <th>置信度</th>
+              <th>边界框 [x1, y1, x2, y2]</th>
+              <th>复核 / 双载附加信息</th>
+            </tr>
+          </thead>
+          <tbody id="detTableBody">
+            <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:26px;">暂无检出目标</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tab-pane" id="paneJson">
+        <pre class="json-pre" id="jsonPre"><span class="jl">// 等待 API 响应报文...</span></pre>
+      </div>
+    </section>
+  </section>
+
+  <!-- RIGHT COLUMN -->
+  <aside class="col-right">
+    <section class="panel" style="flex:1;">
+      <div class="panel-header">
+        <span class="panel-title">实时告警指挥流水</span>
+        <span class="num" style="font-size:10.5px;color:var(--text-muted);" id="totalAlertBadge">累计 0</span>
+      </div>
+      <div class="panel-body" style="display:flex;flex-direction:column;">
+        <div class="sev-cards">
+          <div class="sev-card P0">
+            <div class="sev-num" id="cntP0">0</div>
+            <div class="sev-lbl">P0 紧急消防</div>
+          </div>
+          <div class="sev-card P1">
+            <div class="sev-num" id="cntP1">0</div>
+            <div class="sev-lbl">P1 高危入梯</div>
+          </div>
+          <div class="sev-card P2">
+            <div class="sev-num" id="cntP2">0</div>
+            <div class="sev-lbl">P2 骑行违规</div>
+          </div>
+        </div>
+
+        <div class="dist-bar" title="告警等级占比分布">
+          <div class="dist-seg P0" id="distP0" style="width:0%"></div>
+          <div class="dist-seg P1" id="distP1" style="width:0%"></div>
+          <div class="dist-seg P2" id="distP2" style="width:0%"></div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-pills">
+            <button class="filter-pill active" data-filter="ALL">全部</button>
+            <button class="filter-pill" data-filter="P0">P0</button>
+            <button class="filter-pill" data-filter="P1">P1</button>
+            <button class="filter-pill" data-filter="P2">P2</button>
+          </div>
+          <div style="display:flex;gap:4px;">
+            <button class="btn btn-sm" id="btnExportAlerts">导出</button>
+            <button class="btn btn-sm" id="btnClearAlerts">清空</button>
+          </div>
+        </div>
+
+        <div class="alert-feed" id="alertFeed">
+          <div class="alert-empty">暂无告警事件<br/><span style="font-size:11px;">检测到 P0/P1/P2 风险时将自动推送至此</span></div>
+        </div>
+      </div>
+
+      <div class="right-footer">
+        <a class="footer-link" href="/api/health" target="_blank" rel="noopener">/api/health ↗</a>
+        <a class="footer-link" href="http://127.0.0.1:7860" target="_blank" rel="noopener">Gradio 调试台 :7860 ↗</a>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  // ==================== Scene Metadata ====================
+  const SCENES = {
+    elevator: {
+      cam: "CAM-01",
+      short: "电梯入梯",
+      label: "电梯轿厢入梯监控",
+      level: "P1",
+      verifyTip: "elevator: 启用 count_riders 判定违规双载",
+      defaultImgsz: 640,
+      modelFallback: "weights/scene_a_best.pt"
+    },
+    night: {
+      cam: "CAM-02",
+      short: "夜间暗光",
+      label: "夜间低照度楼道/车棚",
+      level: "P1",
+      verifyTip: "night: 启用 count_riders 判定违规双载",
+      defaultImgsz: 640,
+      modelFallback: "weights/scene_night_best.pt"
+    },
+    fire: {
+      cam: "CAM-03",
+      short: "消防明火",
+      label: "充电棚明火烟雾监控",
+      level: "P0",
+      verifyTip: "fire: 启用 verify_roi 二级分类过滤假火",
+      defaultImgsz: 640,
+      modelFallback: "weights/scene_b_best.pt"
+    },
+    riding: {
+      cam: "CAM-04",
+      short: "骑行头盔",
+      label: "校门/主干道头盔抓拍",
+      level: "P2",
+      verifyTip: "riding: 当前场景以高分辨率小目标检测为主",
+      defaultImgsz: 960,
+      modelFallback: "weights/scene_c_best.pt"
+    }
+  };
+
+  const RISK_COLORS = {
+    P0: "#ff3b5c",
+    P1: "#ff9f1c",
+    P2: "#facc15",
+    INFO: "#10b981"
+  };
+
+  const RISK_NAMES = {
+    P0: "P0 紧急",
+    P1: "P1 高危",
+    P2: "P2 违规",
+    INFO: "安全正常"
+  };
+
+  const CLASS_CN = {
+    ebike: "电动自行车",
+    bicycle: "普通自行车",
+    fire: "明火",
+    smoke: "烟雾",
+    helmet: "戴头盔",
+    no_helmet: "未戴头盔"
+  };
+
+  // ==================== App State ====================
+  const state = {
+    scene: "elevator",
+    mode: "image",        // image | video | camera
+    overlay: "hud",       // hud | backend
+    conf: 0.35,
+    verify: false,
+    audio: false,
+    demoMode: false,
+    health: null,
+    selectedImageFile: null,
+    selectedVideoFile: null,
+    lastResponse: null,
+    lastAnnotatedUrl: null,
+    lastSourceType: null, // img | video | demo
+    latencies: [],
+    alerts: [],           // cumulative { id, time, scene, level, type, confidence, description, isDemo }
+    sceneAlertCounts: { elevator: 0, night: 0, fire: 0, riding: 0 },
+    alertFilter: "ALL",
+    camStream: null,
+    camLoopActive: false,
+    camBusy: false,
+    demoTimer: null,
+    audioCtx: null
+  };
+
+  // ==================== DOM Refs ====================
+  const $ = (id) => document.getElementById(id);
+  const dom = {
+    engineStatus: $("engineStatus"),
+    modeBadge: $("modeBadge"),
+    verifyBadge: $("verifyBadge"),
+    liveClock: $("liveClock"),
+    btnDemoMode: $("btnDemoMode"),
+    nodeList: $("nodeList"),
+    onlineNodesText: $("onlineNodesText"),
+    imageInput: $("imageInput"),
+    videoInput: $("videoInput"),
+    btnChooseImage: $("btnChooseImage"),
+    btnRunImage: $("btnRunImage"),
+    btnChooseVideo: $("btnChooseVideo"),
+    btnRunVideo: $("btnRunVideo"),
+    videoFileHint: $("videoFileHint"),
+    btnStartCam: $("btnStartCam"),
+    btnStopCam: $("btnStopCam"),
+    actionsImage: $("actionsImage"),
+    actionsVideo: $("actionsVideo"),
+    actionsCamera: $("actionsCamera"),
+    confSlider: $("confSlider"),
+    confValue: $("confValue"),
+    verifyToggle: $("verifyToggle"),
+    verifyHelper: $("verifyHelper"),
+    audioToggle: $("audioToggle"),
+    sparkAvg: $("sparkAvg"),
+    sparkSvg: $("sparkSvg"),
+    kpiLatency: $("kpiLatency"),
+    kpiRealtimeTag: $("kpiRealtimeTag"),
+    kpiFps: $("kpiFps"),
+    kpiImgszTag: $("kpiImgszTag"),
+    kpiCount: $("kpiCount"),
+    kpiBackendTag: $("kpiBackendTag"),
+    kpiRisk: $("kpiRisk"),
+    kpiRiskCard: $("kpiRiskCard"),
+    kpiAlertCount: $("kpiAlertCount"),
+    recDot: $("recDot"),
+    vpCamId: $("vpCamId"),
+    vpSceneLabel: $("vpSceneLabel"),
+    vpMeta: $("vpMeta"),
+    demoWatermark: $("demoWatermark"),
+    viewportStage: $("viewportStage"),
+    previewImg: $("previewImg"),
+    backendImg: $("backendImg"),
+    camVideo: $("camVideo"),
+    resultVideo: $("resultVideo"),
+    hudCanvas: $("hudCanvas"),
+    emptyState: $("emptyState"),
+    scanOverlay: $("scanOverlay"),
+    scanText: $("scanText"),
+    tabTargetCnt: $("tabTargetCnt"),
+    reqSummary: $("reqSummary"),
+    btnCopyJson: $("btnCopyJson"),
+    detTableBody: $("detTableBody"),
+    jsonPre: $("jsonPre"),
+    totalAlertBadge: $("totalAlertBadge"),
+    cntP0: $("cntP0"),
+    cntP1: $("cntP1"),
+    cntP2: $("cntP2"),
+    distP0: $("distP0"),
+    distP1: $("distP1"),
+    distP2: $("distP2"),
+    alertFeed: $("alertFeed"),
+    btnExportAlerts: $("btnExportAlerts"),
+    btnClearAlerts: $("btnClearAlerts"),
+    toast: $("toast")
+  };
+
+  // ==================== Helpers ====================
+  function showToast(msg, isErr = false) {
+    dom.toast.textContent = msg;
+    dom.toast.className = "toast show" + (isErr ? " err" : "");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => { dom.toast.className = "toast"; }, 2600);
+  }
+
+  function nowTime() {
+    return new Date().toLocaleTimeString("zh-CN", { hour12: false });
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function highlightJson(obj) {
+    const raw = escHtml(JSON.stringify(obj, null, 2));
+    return raw.replace(
+      /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,
+      (m) => {
+        if (/^"/.test(m)) return /:$/.test(m) ? `<span class="jk">${m}</span>` : `<span class="js">${m}</span>`;
+        if (/true|false/.test(m)) return `<span class="jb">${m}</span>`;
+        if (/null/.test(m)) return `<span class="jl">${m}</span>`;
+        return `<span class="jn">${m}</span>`;
+      }
+    );
+  }
+
+  function playAlertTone(level) {
+    if (!state.audio) return;
+    if (level !== "P0" && level !== "P1") return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!state.audioCtx) state.audioCtx = new AC();
+      const ctx = state.audioCtx;
+      if (ctx.state === "suspended") ctx.resume();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = level === "P0" ? "sawtooth" : "triangle";
+      osc.frequency.setValueAtTime(level === "P0" ? 880 : 620, ctx.currentTime);
+      gain.gain.setValueAtTime(0.06, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (level === "P0" ? 0.35 : 0.22));
+      osc.connect(gain).connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + (level === "P0" ? 0.36 : 0.24));
+    } catch (_) { /* ignore audio errors */ }
+  }
+
+  function updateClock() {
+    dom.liveClock.textContent = nowTime();
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  function setLoading(show, text = "正在调用 Flask 推理引擎...") {
+    dom.scanText.textContent = text;
+    dom.scanOverlay.classList.toggle("show", show);
+  }
+
+  // ==================== Health Poll ====================
+  async function fetchHealth() {
+    try {
+      const res = await fetch("/api/health", { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      state.health = data;
+      dom.engineStatus.className = "status-pill online";
+      dom.engineStatus.innerHTML = `<span class="dot"></span>Flask 在线 :5000`;
+
+      if (data.mock_mode) {
+        dom.modeBadge.className = "status-pill mock";
+        dom.modeBadge.textContent = "Mock 占位权重";
+      } else {
+        dom.modeBadge.className = "status-pill real";
+        dom.modeBadge.textContent = "真实训练权重";
+      }
+
+      if (data.verify_enabled) {
+        dom.verifyBadge.className = "status-pill verify-on";
+        dom.verifyBadge.textContent = "二级复核已挂载";
+      } else {
+        dom.verifyBadge.className = "status-pill";
+        dom.verifyBadge.textContent = "二级复核未挂载";
+      }
+      dom.onlineNodesText.textContent = `${Object.keys(data.scenes || {}).length}/4`;
+    } catch (_) {
+      state.health = null;
+      dom.engineStatus.className = "status-pill offline";
+      dom.engineStatus.innerHTML = `<span class="dot"></span>Flask 离线`;
+      dom.modeBadge.className = "status-pill";
+      dom.modeBadge.textContent = "后端未连接";
+      dom.verifyBadge.className = "status-pill";
+      dom.verifyBadge.textContent = "复核不可用";
+      dom.onlineNodesText.textContent = "0/4";
+    }
+    renderNodeList();
+    updateViewportHeader();
+  }
+
+  // ==================== Scene Nodes Rendering ====================
+  function renderNodeList() {
+    const scenesMeta = state.health?.scenes || {};
+    dom.nodeList.innerHTML = Object.entries(SCENES).map(([key, info]) => {
+      const m = scenesMeta[key];
+      const modelFile = m?.model_file || info.modelFallback;
+      const shortFile = modelFile.split("/").pop();
+      const backend = m?.backend || (state.demoMode ? "demo" : "offline");
+      const imgsz = m?.imgsz || info.defaultImgsz;
+      const cnt = state.sceneAlertCounts[key] || 0;
+      return `
+        <div class="node-card ${state.scene === key ? "active" : ""}" data-scene="${key}">
+          <div class="node-top">
+            <span class="node-name"><span class="cam-id">${info.cam}</span>${info.short}</span>
+            <span class="node-count ${cnt > 0 ? "has-alert" : ""}">${cnt} 告警</span>
+          </div>
+          <div class="node-meta">
+            <span class="node-file" title="${escHtml(modelFile)}">${escHtml(shortFile)} · ${imgsz}</span>
+            <span class="badge-backend ${escHtml(backend)}">${escHtml(backend === "pytorch_mock" ? "MOCK" : backend.toUpperCase())}</span>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    dom.nodeList.querySelectorAll(".node-card").forEach((el) => {
+      el.addEventListener("click", () => selectScene(el.dataset.scene));
+    });
+  }
+
+  function updateViewportHeader() {
+    const info = SCENES[state.scene];
+    const m = state.health?.scenes?.[state.scene];
+    dom.vpCamId.textContent = info.cam;
+    dom.vpSceneLabel.textContent = info.label;
+    dom.verifyHelper.textContent = info.verifyTip;
+    const modelName = state.demoMode ? "demo_simulated" : (m?.model_file || info.modelFallback);
+    const imgsz = m?.imgsz || info.defaultImgsz;
+    dom.kpiImgszTag.textContent = `imgsz=${imgsz}`;
+    dom.kpiBackendTag.textContent = state.demoMode ? "SIMULATED" : (m?.backend || "offline").toUpperCase();
+    const resStr = dom.previewImg.naturalWidth ? `${dom.previewImg.naturalWidth}×${dom.previewImg.naturalHeight}` : "1280×720";
+    dom.vpMeta.textContent = `scene=${state.scene} · ${modelName} · ${resStr}`;
+    dom.demoWatermark.classList.toggle("show", state.demoMode);
+  }
+
+  function selectScene(scene) {
+    if (!SCENES[scene]) return;
+    state.scene = scene;
+    document.querySelectorAll(".scene-pill").forEach((b) => {
+      b.classList.toggle("active", b.dataset.scene === scene);
+    });
+    renderNodeList();
+    updateViewportHeader();
+    if (state.demoMode) {
+      runDemoFrame();
+    } else if (state.mode === "image" && state.selectedImageFile) {
+      runImageDetect();
+    }
+  }
+
+  // ==================== Mode Switching ====================
+  function setMode(mode) {
+    if (state.mode === "camera" && mode !== "camera") stopCamera();
+    state.mode = mode;
+    document.querySelectorAll(".mode-tab").forEach((b) => {
+      b.classList.toggle("active", b.dataset.mode === mode);
+    });
+    dom.actionsImage.style.display = mode === "image" ? "flex" : "none";
+    dom.actionsVideo.style.display = mode === "video" ? "flex" : "none";
+    dom.actionsCamera.style.display = mode === "camera" ? "flex" : "none";
+    updateMediaVisibility();
+  }
+
+  function updateMediaVisibility() {
+    dom.previewImg.style.display = "none";
+    dom.backendImg.style.display = "none";
+    dom.camVideo.style.display = "none";
+    dom.resultVideo.style.display = "none";
+    dom.emptyState.style.display = "none";
+
+    if (state.mode === "camera") {
+      if (state.camLoopActive) {
+        dom.camVideo.style.display = "block";
+      } else {
+        dom.emptyState.style.display = "flex";
+        clearHudCanvas();
+      }
+      return;
+    }
+
+    if (state.mode === "video") {
+      if (dom.resultVideo.src) {
+        dom.resultVideo.style.display = "block";
+      } else {
+        dom.emptyState.style.display = "flex";
+      }
+      clearHudCanvas();
+      return;
+    }
+
+    // image mode
+    const hasImg = Boolean(dom.previewImg.src);
+    if (!hasImg) {
+      dom.emptyState.style.display = "flex";
+      clearHudCanvas();
+      return;
+    }
+    if (state.overlay === "backend" && state.lastAnnotatedUrl && !state.demoMode) {
+      dom.backendImg.src = state.lastAnnotatedUrl;
+      dom.backendImg.style.display = "block";
+      clearHudCanvas();
+    } else {
+      dom.previewImg.style.display = "block";
+      drawHudDetections(state.lastResponse?.detections || []);
+    }
+  }
+
+  // ==================== Canvas HUD Drawing ====================
+  function clearHudCanvas() {
+    const ctx = dom.hudCanvas.getContext("2d");
+    const rect = dom.viewportStage.getBoundingClientRect();
+    dom.hudCanvas.width = Math.max(1, Math.round(rect.width));
+    dom.hudCanvas.height = Math.max(1, Math.round(rect.height));
+    ctx.clearRect(0, 0, dom.hudCanvas.width, dom.hudCanvas.height);
+  }
+
+  function getRenderedMediaRect() {
+    const wrapRect = dom.hudCanvas.getBoundingClientRect();
+    let el = null;
+    let natW = 0, natH = 0;
+
+    if (state.mode === "camera" && state.camLoopActive && dom.camVideo.videoWidth) {
+      el = dom.camVideo;
+      natW = dom.camVideo.videoWidth;
+      natH = dom.camVideo.videoHeight;
+    } else if (dom.previewImg.style.display === "block" && dom.previewImg.naturalWidth) {
+      el = dom.previewImg;
+      natW = dom.previewImg.naturalWidth;
+      natH = dom.previewImg.naturalHeight;
+    }
+    if (!el || !natW || !natH) return null;
+
+    const r = el.getBoundingClientRect();
+    const elRatio = r.width / r.height;
+    const natRatio = natW / natH;
+    let drawW = r.width, drawH = r.height, offX = r.left - wrapRect.left, offY = r.top - wrapRect.top;
+    if (natRatio > elRatio) {
+      drawH = r.width / natRatio;
+      offY += (r.height - drawH) / 2;
+    } else {
+      drawW = r.height * natRatio;
+      offX += (r.width - drawW) / 2;
+    }
+    return { x: offX, y: offY, w: drawW, h: drawH, natW, natH };
+  }
+
+  function drawHudDetections(detections) {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = dom.hudCanvas.getBoundingClientRect();
+    dom.hudCanvas.width = Math.max(1, Math.round(rect.width * dpr));
+    dom.hudCanvas.height = Math.max(1, Math.round(rect.height * dpr));
+    const ctx = dom.hudCanvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, rect.width, rect.height);
+
+    if (state.overlay !== "hud" && state.mode === "image" && !state.demoMode) return;
+    if (!detections || !detections.length) return;
+
+    const mr = getRenderedMediaRect();
+    if (!mr) return;
+
+    const sx = mr.w / mr.natW;
+    const sy = mr.h / mr.natH;
+
+    detections.forEach((d) => {
+      if (!d.bbox_xyxy || d.bbox_xyxy.length !== 4) return;
+      const [bx1, by1, bx2, by2] = d.bbox_xyxy;
+      const x = mr.x + bx1 * sx;
+      const y = mr.y + by1 * sy;
+      const w = (bx2 - bx1) * sx;
+      const h = (by2 - by1) * sy;
+      const color = RISK_COLORS[d.level] || "#38bdf8";
+
+      ctx.save();
+      // Subtle translucent fill
+      ctx.fillStyle = color + "1a";
+      ctx.fillRect(x, y, w, h);
+
+      // Thin main outline
+      ctx.strokeStyle = color + "bb";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y, w, h);
+
+      // Glowing tactical corner brackets
+      const cLen = Math.min(18, Math.max(8, Math.min(w, h) * 0.24));
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.8;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      // TL
+      ctx.moveTo(x, y + cLen); ctx.lineTo(x, y); ctx.lineTo(x + cLen, y);
+      // TR
+      ctx.moveTo(x + w - cLen, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + cLen);
+      // BL
+      ctx.moveTo(x, y + h - cLen); ctx.lineTo(x, y + h); ctx.lineTo(x + cLen, y + h);
+      // BR
+      ctx.moveTo(x + w - cLen, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - cLen);
+      ctx.stroke();
+
+      // Label pill
+      ctx.shadowBlur = 0;
+      const cn = CLASS_CN[d.class_name] || d.class_name;
+      let label = `${cn} ${(d.confidence * 100).toFixed(0)}% · ${d.level}`;
+      if (d.verified === true) label += ` · 已复核 ${d.verify_score ?? ""}`;
+      if (typeof d.riders_count === "number" && d.riders_count >= 2) label += ` · 双载${d.riders_count}人`;
+
+      ctx.font = `600 11.5px ${getComputedStyle(document.body).fontFamily}`;
+      const tw = ctx.measureText(label).width;
+      const px = Math.max(mr.x + 2, Math.min(x, mr.x + mr.w - tw - 16));
+      const py = y - 24 >= mr.y ? y - 24 : y + 4;
+
+      ctx.fillStyle = "rgba(6, 11, 22, 0.88)";
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.2;
+      roundRect(ctx, px, py, tw + 14, 20, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillText(label, px + 7, py + 14);
+      ctx.restore();
+    });
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  window.addEventListener("resize", () => {
+    if (state.mode === "image" && dom.previewImg.style.display === "block") {
+      drawHudDetections(state.lastResponse?.detections || []);
+    } else if (state.mode === "camera" && state.camLoopActive) {
+      drawHudDetections(state.lastResponse?.detections || []);
+    }
+  });
+
+  // ==================== Response Rendering ====================
+  function applyInferenceResult(resp, isDemo = false) {
+    state.lastResponse = resp;
+    const ms = Number(resp.inference_ms ?? resp.avg_inference_ms ?? 0);
+    const fps = Number(resp.fps_estimate ?? resp.avg_fps ?? (ms > 0 ? 1000 / ms : 0));
+    const detections = resp.detections || [];
+    const alerts = resp.alerts || [];
+
+    // Latency sparkline
+    if (ms > 0) {
+      state.latencies.push(ms);
+      if (state.latencies.length > 20) state.latencies.shift();
+      renderSparkline();
+    }
+
+    // KPIs
+    dom.kpiLatency.textContent = ms ? ms.toFixed(1) : "--";
+    dom.kpiFps.textContent = fps ? fps.toFixed(1) : "--";
+    dom.kpiRealtimeTag.className = "kpi-tag " + (ms <= 33.3 ? "ok" : ms <= 60 ? "warn" : "crit");
+    dom.kpiRealtimeTag.textContent = ms <= 33.3 ? "<33ms 实时达标" : ms <= 60 ? "接近实时" : "延迟偏高";
+    dom.kpiCount.textContent = detections.length;
+    dom.kpiAlertCount.textContent = `${alerts.length} alerts`;
+
+    // Highest risk
+    const rank = { P0: 3, P1: 2, P2: 1, INFO: 0 };
+    let topLevel = "INFO";
+    [...detections, ...alerts].forEach((x) => {
+      if ((rank[x.level] || 0) > (rank[topLevel] || 0)) topLevel = x.level;
+    });
+    dom.kpiRisk.textContent = RISK_NAMES[topLevel] || "安全正常";
+    dom.kpiRisk.style.color = RISK_COLORS[topLevel] || "#10b981";
+    dom.kpiRiskCard.className = "kpi-card risk-" + topLevel;
+
+    // Annotated image
+    if (resp.annotated_image_base64) {
+      state.lastAnnotatedUrl = resp.annotated_image_base64;
+    }
+
+    // Targets table
+    dom.tabTargetCnt.textContent = `(${detections.length})`;
+    if (!detections.length) {
+      dom.detTableBody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:26px;">当前帧未检出目标</td></tr>`;
+    } else {
+      dom.detTableBody.innerHTML = detections.map((d, i) => {
+        const cn = CLASS_CN[d.class_name] || d.class_name;
+        const pct = Math.round((d.confidence || 0) * 100);
+        const col = RISK_COLORS[d.level] || "#38bdf8";
+        const extra = [];
+        if (d.verified === true) extra.push(`<span style="color:#6ee7b7;">已复核 (${d.verify_score ?? "--"})</span>`);
+        if (typeof d.riders_count === "number") {
+          const rcCol = d.riders_count >= 2 ? "var(--p2)" : "var(--text-secondary)";
+          extra.push(`<span style="color:${rcCol};">骑行 ${d.riders_count} 人</span>`);
+        }
+        return `
+          <tr>
+            <td class="num">${i + 1}</td>
+            <td><strong>${escHtml(cn)}</strong> <span style="color:var(--text-muted);font-size:10.5px;">${escHtml(d.class_name)}</span></td>
+            <td><span class="lvl-dot ${escHtml(d.level)}">${escHtml(d.level)}</span></td>
+            <td>
+              <span class="conf-bar-wrap">
+                <span class="conf-track"><span class="conf-fill" style="width:${pct}%;background:${col};"></span></span>
+                <span class="num">${pct}%</span>
+              </span>
+            </td>
+            <td class="num" style="font-size:11px;color:var(--text-secondary);">[${(d.bbox_xyxy || []).join(", ")}]</td>
+            <td style="font-size:11px;">${extra.join(" · ") || "--"}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    // Raw JSON (trim giant base64 string for readability)
+    const displayJson = { ...resp };
+    if (displayJson.annotated_image_base64) {
+      displayJson.annotated_image_base64 = `[data:image/jpeg;base64,... ${displayJson.annotated_image_base64.length} chars]`;
+    }
+    dom.jsonPre.innerHTML = highlightJson(displayJson);
+    dom.reqSummary.textContent = `${isDemo ? "[演示模拟] " : ""}code=${resp.code} · ${ms.toFixed(1)}ms · ${nowTime()}`;
+
+    // Push alerts into timeline (avoid flooding camera mode duplicates too aggressively)
+    if (alerts.length) {
+      let played = false;
+      alerts.forEach((a) => {
+        if (!["P0", "P1", "P2"].includes(a.level)) return;
+        state.alerts.unshift({
+          id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+          time: nowTime(),
+          scene: resp.scene || state.scene,
+          level: a.level,
+          type: a.type,
+          confidence: a.confidence,
+          description: a.description,
+          isDemo
+        });
+        state.sceneAlertCounts[resp.scene || state.scene] = (state.sceneAlertCounts[resp.scene || state.scene] || 0) + 1;
+        if (!played && (a.level === "P0" || a.level === "P1")) {
+          playAlertTone(a.level);
+          played = true;
+        }
+      });
+      if (state.alerts.length > 100) state.alerts = state.alerts.slice(0, 100);
+      renderAlerts();
+      renderNodeList();
+    }
+
+    // Draw overlay
+    if (state.mode === "camera" && state.camLoopActive) {
+      drawHudDetections(detections);
+    } else if (state.mode === "image") {
+      updateMediaVisibility();
+    }
+    updateViewportHeader();
+  }
+
+  function renderSparkline() {
+    const arr = state.latencies;
+    if (!arr.length) return;
+    const avg = arr.reduce((a, b) => a + b, 0) / arr.length;
+    dom.sparkAvg.textContent = `均值 ${avg.toFixed(1)} ms`;
+
+    const w = 240, h = 66, pad = 6;
+    const maxV = Math.max(35, ...arr) * 1.12;
+    const minV = 0;
+    const pts = arr.map((v, i) => {
+      const x = arr.length === 1 ? w / 2 : pad + (i / (arr.length - 1)) * (w - pad * 2);
+      const y = h - pad - ((v - minV) / (maxV - minV)) * (h - pad * 2);
+      return [x, y];
+    });
+    const lineD = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+    const areaD = `${lineD} L${pts[pts.length - 1][0].toFixed(1)},${h - pad} L${pts[0][0].toFixed(1)},${h - pad} Z`;
+    const y33 = h - pad - (33.3 / maxV) * (h - pad * 2);
+
+    dom.sparkSvg.innerHTML = `
+      <defs>
+        <linearGradient id="sg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.35"/>
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02"/>
+        </linearGradient>
+      </defs>
+      <line x1="0" y1="${y33.toFixed(1)}" x2="${w}" y2="${y33.toFixed(1)}" stroke="rgba(16,185,129,0.4)" stroke-dasharray="3 3" stroke-width="1"/>
+      <text x="5" y="${Math.max(10, y33 - 2).toFixed(1)}" fill="#6ee7b7" font-size="8.5" font-family="monospace">33ms (30FPS)</text>
+      <path d="${areaD}" fill="url(#sg)"/>
+      <path d="${lineD}" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      ${pts.map((p, i) => i === pts.length - 1 ? `<circle cx="${p[0]}" cy="${p[1]}" r="3.2" fill="#38bdf8" stroke="#fff" stroke-width="1"/>` : "").join("")}
+    `;
+  }
+
+  function renderAlerts() {
+    let p0 = 0, p1 = 0, p2 = 0;
+    state.alerts.forEach((a) => {
+      if (a.level === "P0") p0++;
+      else if (a.level === "P1") p1++;
+      else if (a.level === "P2") p2++;
+    });
+    const total = p0 + p1 + p2;
+    dom.cntP0.textContent = p0;
+    dom.cntP1.textContent = p1;
+    dom.cntP2.textContent = p2;
+    dom.totalAlertBadge.textContent = `累计 ${total}`;
+    dom.distP0.style.width = total ? `${(p0 / total) * 100}%` : "0%";
+    dom.distP1.style.width = total ? `${(p1 / total) * 100}%` : "0%";
+    dom.distP2.style.width = total ? `${(p2 / total) * 100}%` : "0%";
+
+    const filtered = state.alertFilter === "ALL"
+      ? state.alerts
+      : state.alerts.filter((a) => a.level === state.alertFilter);
+
+    if (!filtered.length) {
+      dom.alertFeed.innerHTML = `<div class="alert-empty">暂无 ${state.alertFilter === "ALL" ? "" : state.alertFilter + " "}告警记录</div>`;
+      return;
+    }
+
+    dom.alertFeed.innerHTML = filtered.map((a) => {
+      const sInfo = SCENES[a.scene] || { cam: "CAM-?", short: a.scene };
+      return `
+        <div class="alert-item ${escHtml(a.level)}">
+          <div class="alert-top">
+            <span class="lvl-dot ${escHtml(a.level)}">${escHtml(a.level)}</span>
+            <span class="alert-scene">${sInfo.cam} · ${escHtml(sInfo.short)}${a.isDemo ? " · 模拟" : ""}</span>
+          </div>
+          <div class="alert-desc">${escHtml(a.description)}</div>
+          <div class="alert-meta">
+            <span>${escHtml(a.time)}</span>
+            <span>conf=${Number(a.confidence || 0).toFixed(3)}</span>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  // ==================== Image Detection ====================
+  function loadImageFile(file) {
+    if (!file || !file.type.startsWith("image/")) {
+      showToast("请上传有效的图片文件", true);
+      return;
+    }
+    if (state.demoMode) setDemoMode(false);
+    setMode("image");
+    state.selectedImageFile = file;
+    state.lastAnnotatedUrl = null;
+    dom.btnRunImage.disabled = false;
+
+    const url = URL.createObjectURL(file);
+    dom.previewImg.onload = () => {
+      updateMediaVisibility();
+      updateViewportHeader();
+      runImageDetect();
+    };
+    dom.previewImg.src = url;
+  }
+
+  async function runImageDetect() {
+    if (state.demoMode) {
+      runDemoFrame();
+      return;
+    }
+    if (!state.selectedImageFile) return;
+    setLoading(true, `正在调用 /api/detect (${state.scene})...`);
+    dom.recDot.classList.add("live");
+    try {
+      const fd = new FormData();
+      fd.append("file", state.selectedImageFile);
+      fd.append("scene", state.scene);
+      fd.append("conf", state.conf.toFixed(2));
+      fd.append("verify", String(state.verify));
+      fd.append("return_image", state.overlay === "backend" ? "true" : "false");
+
+      const r = await fetch("/api/detect", { method: "POST", body: fd });
+      const data = await r.json();
+      if (!r.ok || data.code !== 200) {
+        throw new Error(data.message || `HTTP ${r.status}`);
+      }
+      applyInferenceResult(data, false);
+    } catch (err) {
+      showToast(`推理失败: ${err.message}（可点击右上角「离线演示模式」预览）`, true);
+    } finally {
+      setLoading(false);
+      dom.recDot.classList.remove("live");
+    }
+  }
+
+  // ==================== Video Analysis ====================
+  function loadVideoFile(file) {
+    if (!file || !file.type.startsWith("video/")) {
+      showToast("请上传有效的视频文件 (MP4/WebM)", true);
+      return;
+    }
+    if (state.demoMode) setDemoMode(false);
+    setMode("video");
+    state.selectedVideoFile = file;
+    dom.btnRunVideo.disabled = false;
+    dom.videoFileHint.textContent = `已选: ${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB)`;
+    dom.resultVideo.src = URL.createObjectURL(file);
+    updateMediaVisibility();
+  }
+
+  async function runVideoDetect() {
+    if (!state.selectedVideoFile) return;
+    setLoading(true, `正在逐帧分析视频 (${state.scene})，请稍候...`);
+    dom.recDot.classList.add("live");
+    try {
+      const fd = new FormData();
+      fd.append("file", state.selectedVideoFile);
+      fd.append("scene", state.scene);
+      fd.append("conf", state.conf.toFixed(2));
+      fd.append("verify", String(state.verify));
+
+      const r = await fetch("/api/detect/video", { method: "POST", body: fd });
+      const data = await r.json();
+      if (!r.ok || data.code !== 200) {
+        throw new Error(data.message || `HTTP ${r.status}`);
+      }
+      if (data.output_video_url) {
+        dom.resultVideo.src = data.output_video_url;
+        dom.resultVideo.load();
+      }
+      applyInferenceResult({
+        ...data,
+        inference_ms: data.avg_inference_ms,
+        fps_estimate: data.avg_fps,
+        detections: []
+      }, false);
+      updateMediaVisibility();
+      showToast(`视频分析完成：${data.total_frames} 帧，平均 ${data.avg_fps} FPS`);
+    } catch (err) {
+      showToast(`视频分析失败: ${err.message}`, true);
+    } finally {
+      setLoading(false);
+      dom.recDot.classList.remove("live");
+    }
+  }
+
+  // ==================== Live Camera Mode ====================
+  async function startCamera() {
+    if (state.demoMode) setDemoMode(false);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      showToast("当前浏览器不支持摄像头采集（需 localhost 或 HTTPS）", true);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      state.camStream = stream;
+      dom.camVideo.srcObject = stream;
+      await dom.camVideo.play();
+      state.camLoopActive = true;
+      dom.btnStartCam.disabled = true;
+      dom.btnStopCam.disabled = false;
+      dom.recDot.classList.add("live");
+      updateMediaVisibility();
+      cameraLoop();
+    } catch (err) {
+      showToast(`无法开启摄像头: ${err.message}`, true);
+    }
+  }
+
+  function stopCamera() {
+    state.camLoopActive = false;
+    state.camBusy = false;
+    if (state.camStream) {
+      state.camStream.getTracks().forEach((t) => t.stop());
+      state.camStream = null;
+    }
+    dom.camVideo.srcObject = null;
+    dom.btnStartCam.disabled = false;
+    dom.btnStopCam.disabled = true;
+    dom.recDot.classList.remove("live");
+    updateMediaVisibility();
+  }
+
+  const offscreenCanvas = document.createElement("canvas");
+  async function cameraLoop() {
+    if (!state.camLoopActive) return;
+    if (!state.camBusy && dom.camVideo.videoWidth > 0) {
+      state.camBusy = true;
+      try {
+        offscreenCanvas.width = dom.camVideo.videoWidth;
+        offscreenCanvas.height = dom.camVideo.videoHeight;
+        offscreenCanvas.getContext("2d").drawImage(dom.camVideo, 0, 0);
+        const blob = await new Promise((res) => offscreenCanvas.toBlob(res, "image/jpeg", 0.78));
+        if (blob && state.camLoopActive) {
+          const fd = new FormData();
+          fd.append("file", blob, "frame.jpg");
+          fd.append("scene", state.scene);
+          fd.append("conf", state.conf.toFixed(2));
+          fd.append("verify", String(state.verify));
+          fd.append("return_image", "false");
+          const r = await fetch("/api/detect", { method: "POST", body: fd });
+          if (r.ok) {
+            const data = await r.json();
+            if (data.code === 200) applyInferenceResult(data, false);
+          }
+        }
+      } catch (_) { /* skip dropped frame */ }
+      finally { state.camBusy = false; }
+    }
+    setTimeout(cameraLoop, 180);
+  }
+
+  // ==================== Offline Demo Simulator ====================
+  function makeDemoFrameDataUrl(scene) {
+    const c = document.createElement("canvas");
+    c.width = 1280;
+    c.height = 720;
+    const ctx = c.getContext("2d");
+
+    // Scene background
+    const bgMap = {
+      elevator: ["#111c30", "#08101f"],
+      night: ["#070b14", "#02040a"],
+      fire: ["#1a1219", "#0a0810"],
+      riding: ["#112030", "#08111c"]
+    };
+    const [c1, c2] = bgMap[scene] || bgMap.elevator;
+    const g = ctx.createLinearGradient(0, 0, 0, 720);
+    g.addColorStop(0, c1);
+    g.addColorStop(1, c2);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 1280, 720);
+
+    // Subtle perspective grid floor
+    ctx.strokeStyle = scene === "fire" ? "rgba(255,100,80,0.12)" : "rgba(56,189,248,0.12)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= 1280; x += 80) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 720); ctx.stroke();
+    }
+    for (let y = 0; y <= 720; y += 80) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1280, y); ctx.stroke();
+    }
+
+    // Scene stylized surveillance silhouettes
+    if (scene === "elevator" || scene === "night") {
+      // Elevator/corridor frame
+      ctx.strokeStyle = "rgba(148,163,184,0.22)";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(210, 60, 860, 600);
+      ctx.fillStyle = scene === "night" ? "rgba(30,41,59,0.26)" : "rgba(51,65,85,0.25)";
+      ctx.fillRect(210, 60, 860, 600);
+      // Ebike silhouette
+      ctx.fillStyle = scene === "night" ? "rgba(148,163,184,0.18)" : "rgba(125,211,252,0.22)";
+      roundRect(ctx, 370, 320, 270, 230, 24); ctx.fill();
+      ctx.fillStyle = "rgba(15,23,42,0.7)";
+      ctx.beginPath(); ctx.arc(430, 520, 44, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(585, 520, 44, 0, Math.PI * 2); ctx.fill();
+      // Bicycle contrast silhouette
+      if (scene === "elevator") {
+        ctx.strokeStyle = "rgba(16,185,129,0.38)";
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(820, 510, 46, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(970, 510, 46, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(820, 510); ctx.lineTo(895, 420); ctx.lineTo(970, 510); ctx.lineTo(820, 510); ctx.stroke();
+      }
+    } else if (scene === "fire") {
+      // Flame glow
+      const fg = ctx.createRadialGradient(570, 420, 12, 570, 420, 180);
+      fg.addColorStop(0, "rgba(255,240,120,0.85)");
+      fg.addColorStop(0.35, "rgba(255,90,40,0.55)");
+      fg.addColorStop(1, "rgba(255,40,60,0)");
+      ctx.fillStyle = fg;
+      ctx.fillRect(360, 200, 420, 380);
+      // Smoke plume
+      const sg = ctx.createRadialGradient(780, 260, 20, 780, 260, 190);
+      sg.addColorStop(0, "rgba(180,190,210,0.42)");
+      sg.addColorStop(1, "rgba(120,130,150,0)");
+      ctx.fillStyle = sg;
+      ctx.fillRect(580, 80, 400, 340);
+    } else if (scene === "riding") {
+      // Road lane lines
+      ctx.strokeStyle = "rgba(250,204,21,0.28)";
+      ctx.lineWidth = 5;
+      ctx.setLineDash([28, 22]);
+      ctx.beginPath(); ctx.moveTo(0, 560); ctx.lineTo(1280, 560); ctx.stroke();
+      ctx.setLineDash([]);
+      // Rider silhouettes
+      [[430, 240, "#ffdd57"], [800, 250, "#10b981"]].forEach(([cx, cy, col]) => {
+        ctx.fillStyle = "rgba(148,163,184,0.26)";
+        ctx.beginPath(); ctx.ellipse(cx, cy + 160, 52, 95, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = col + "55";
+        ctx.beginPath(); ctx.arc(cx, cy, 34, 0, Math.PI * 2); ctx.fill();
+      });
+    }
+
+    // Surveillance corner stamp
+    ctx.fillStyle = "rgba(226,232,240,0.55)";
+    ctx.font = "600 18px monospace";
+    ctx.fillText(`${SCENES[scene].cam}  SIMULATION FEED  ${nowTime()}`, 32, 42);
+    return c.toDataURL("image/jpeg", 0.88);
+  }
+
+  function buildDemoResponse(scene) {
+    const jitter = () => (Math.random() - 0.5) * 16;
+    const ms = { elevator: 8.4, night: 9.2, fire: 10.1, riding: 14.3 }[scene] + (Math.random() * 2.2 - 0.8);
+    if (scene === "elevator") {
+      const dets = [
+        { class_id: 0, class_name: "ebike", confidence: 0.924, bbox_xyxy: [345 + jitter(), 295, 658 + jitter(), 578], level: "P1", ...(state.verify ? { riders_count: 2 } : {}) },
+        { class_id: 1, class_name: "bicycle", confidence: 0.812, bbox_xyxy: [765, 348, 1026, 566], level: "INFO" }
+      ];
+      const alerts = [
+        { level: "P1", type: "ebike_detected", confidence: 0.924, description: "检测到电动自行车违规进入电梯/楼道区域（演示模拟）" }
+      ];
+      if (state.verify) {
+        alerts.push({ level: "P2", type: "double_riding", confidence: 0.924, description: "检测到电动自行车违规双载（2 人）（演示模拟）" });
+      }
+      return { code: 200, message: "success (simulated)", mock_mode: true, scene, model_file: "weights/scene_a_best.pt", imgsz: 640, inference_ms: +ms.toFixed(2), fps_estimate: +(1000 / ms).toFixed(1), detections: dets, alerts };
+    }
+    if (scene === "night") {
+      return {
+        code: 200, message: "success (simulated)", mock_mode: true, scene, model_file: "weights/scene_night_best.pt", imgsz: 640,
+        inference_ms: +ms.toFixed(2), fps_estimate: +(1000 / ms).toFixed(1),
+        detections: [{ class_id: 0, class_name: "ebike", confidence: 0.879, bbox_xyxy: [340 + jitter(), 298, 662 + jitter(), 576], level: "P1", ...(state.verify ? { riders_count: 1 } : {}) }],
+        alerts: [{ level: "P1", type: "ebike_detected", confidence: 0.879, description: "检测到电动自行车（夜间低照度专版 · 演示模拟）" }]
+      };
+    }
+    if (scene === "fire") {
+      const dets = [
+        { class_id: 0, class_name: "fire", confidence: 0.896, bbox_xyxy: [460 + jitter(), 295, 678 + jitter(), 525], level: "P0", ...(state.verify ? { verified: true, verify_score: 0.964 } : {}) },
+        { class_id: 1, class_name: "smoke", confidence: 0.783, bbox_xyxy: [665, 135, 915, 365], level: "P0", ...(state.verify ? { verified: true, verify_score: 0.912 } : {}) }
+      ];
+      return {
+        code: 200, message: "success (simulated)", mock_mode: true, scene, model_file: "weights/scene_b_best.pt", imgsz: 640,
+        inference_ms: +ms.toFixed(2), fps_estimate: +(1000 / ms).toFixed(1),
+        detections: dets,
+        alerts: [
+          { level: "P0", type: "fire_detected", confidence: 0.896, description: `检测到明火核心区域${state.verify ? "（经二级复核确认）" : ""}（演示模拟）` },
+          { level: "P0", type: "smoke_detected", confidence: 0.783, description: `检测到疑似烟雾扩散${state.verify ? "（经二级复核确认）" : ""}（演示模拟）` }
+        ]
+      };
+    }
+    return {
+      code: 200, message: "success (simulated)", mock_mode: true, scene, model_file: "weights/scene_c_best.pt", imgsz: 960,
+      inference_ms: +ms.toFixed(2), fps_estimate: +(1000 / ms).toFixed(1),
+      detections: [
+        { class_id: 1, class_name: "no_helmet", confidence: 0.864, bbox_xyxy: [386 + jitter(), 196, 474 + jitter(), 284], level: "P2" },
+        { class_id: 0, class_name: "helmet", confidence: 0.915, bbox_xyxy: [758, 206, 842, 294], level: "INFO" }
+      ],
+      alerts: [{ level: "P2", type: "no_helmet_detected", confidence: 0.864, description: "检测到骑行者未佩戴安全头盔（演示模拟）" }]
+    };
+  }
+
+  function runDemoFrame() {
+    if (!state.demoMode) return;
+    if (state.mode !== "image") setMode("image");
+    const dataUrl = makeDemoFrameDataUrl(state.scene);
+    dom.previewImg.onload = () => {
+      const resp = buildDemoResponse(state.scene);
+      applyInferenceResult(resp, true);
+    };
+    dom.previewImg.src = dataUrl;
+  }
+
+  function setDemoMode(on) {
+    state.demoMode = on;
+    dom.btnDemoMode.classList.toggle("active", on);
+    dom.btnDemoMode.innerHTML = on
+      ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12"/></svg>退出离线演示`
+      : `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>离线演示模式`;
+    dom.demoWatermark.classList.toggle("show", on);
+    dom.recDot.classList.toggle("live", on);
+    clearInterval(state.demoTimer);
+    if (on) {
+      stopCamera();
+      runDemoFrame();
+      state.demoTimer = setInterval(runDemoFrame, 3200);
+      showToast("已进入离线演示模式（右上角标记「演示模拟」，数据非真实推理）");
+    } else {
+      dom.recDot.classList.remove("live");
+      updateViewportHeader();
+      renderNodeList();
+    }
+  }
+
+  // ==================== Event Bindings ====================
+  document.querySelectorAll(".scene-pill").forEach((b) => {
+    b.addEventListener("click", () => selectScene(b.dataset.scene));
+  });
+
+  document.querySelectorAll(".mode-tab").forEach((b) => {
+    b.addEventListener("click", () => setMode(b.dataset.mode));
+  });
+
+  document.querySelectorAll(".seg-btn").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll(".seg-btn").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      state.overlay = b.dataset.overlay;
+      if (state.overlay === "backend" && !state.lastAnnotatedUrl && state.selectedImageFile && !state.demoMode) {
+        runImageDetect();
+      } else {
+        updateMediaVisibility();
+      }
+    });
+  });
+
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      const target = b.dataset.tab;
+      $("paneTargets").classList.toggle("active", target === "targets");
+      $("paneJson").classList.toggle("active", target === "json");
+    });
+  });
+
+  document.querySelectorAll(".filter-pill").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll(".filter-pill").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      state.alertFilter = b.dataset.filter;
+      renderAlerts();
+    });
+  });
+
+  dom.btnDemoMode.addEventListener("click", () => setDemoMode(!state.demoMode));
+  dom.btnChooseImage.addEventListener("click", () => dom.imageInput.click());
+  dom.imageInput.addEventListener("change", (e) => loadImageFile(e.target.files[0]));
+  dom.btnRunImage.addEventListener("click", runImageDetect);
+
+  dom.btnChooseVideo.addEventListener("click", () => dom.videoInput.click());
+  dom.videoInput.addEventListener("change", (e) => loadVideoFile(e.target.files[0]));
+  dom.btnRunVideo.addEventListener("click", runVideoDetect);
+
+  dom.btnStartCam.addEventListener("click", startCamera);
+  dom.btnStopCam.addEventListener("click", stopCamera);
+
+  dom.emptyState.addEventListener("click", () => {
+    if (state.mode === "image") dom.imageInput.click();
+    else if (state.mode === "video") dom.videoInput.click();
+    else if (state.mode === "camera") startCamera();
+  });
+
+  dom.confSlider.addEventListener("input", () => {
+    state.conf = parseFloat(dom.confSlider.value);
+    dom.confValue.textContent = state.conf.toFixed(2);
+  });
+  dom.confSlider.addEventListener("change", () => {
+    if (state.demoMode) runDemoFrame();
+    else if (state.mode === "image" && state.selectedImageFile) runImageDetect();
+  });
+
+  dom.verifyToggle.addEventListener("change", () => {
+    state.verify = dom.verifyToggle.checked;
+    if (state.demoMode) runDemoFrame();
+    else if (state.mode === "image" && state.selectedImageFile) runImageDetect();
+  });
+
+  dom.audioToggle.addEventListener("change", () => {
+    state.audio = dom.audioToggle.checked;
+    if (state.audio) playAlertTone("P1");
+  });
+
+  // Drag & drop
+  ["dragenter", "dragover"].forEach((ev) => {
+    dom.viewportStage.addEventListener(ev, (e) => {
+      e.preventDefault();
+      dom.viewportStage.classList.add("dragover");
+    });
+  });
+  ["dragleave", "drop"].forEach((ev) => {
+    dom.viewportStage.addEventListener(ev, (e) => {
+      e.preventDefault();
+      dom.viewportStage.classList.remove("dragover");
+    });
+  });
+  dom.viewportStage.addEventListener("drop", (e) => {
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    if (file.type.startsWith("video/")) loadVideoFile(file);
+    else loadImageFile(file);
+  });
+
+  // Ctrl+V clipboard screenshot paste
+  document.addEventListener("paste", (e) => {
+    const items = e.clipboardData?.items || [];
+    for (const item of items) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) {
+          loadImageFile(file);
+          showToast("已从剪贴板导入截图并开始推理");
+          break;
+        }
+      }
+    }
+  });
+
+  // Copy JSON / Export / Clear Alerts
+  dom.btnCopyJson.addEventListener("click", async () => {
+    if (!state.lastResponse) return showToast("暂无可复制的 JSON 报文", true);
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(state.lastResponse, null, 2));
+      showToast("已复制 Flask JSON 报文");
+    } catch (_) {
+      showToast("复制失败，请手动选中复制", true);
+    }
+  });
+
+  dom.btnExportAlerts.addEventListener("click", () => {
+    if (!state.alerts.length) return showToast("暂无告警记录可导出", true);
+    const blob = new Blob([JSON.stringify(state.alerts, null, 2)], { type: "application/json;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `ridesense_alerts_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
+    a.click();
+    showToast("已导出告警记录 JSON");
+  });
+
+  dom.btnClearAlerts.addEventListener("click", () => {
+    state.alerts = [];
+    state.sceneAlertCounts = { elevator: 0, night: 0, fire: 0, riding: 0 };
+    renderAlerts();
+    renderNodeList();
+    showToast("已清空告警流水");
+  });
+
+  // ==================== Boot ====================
+  renderNodeList();
+  updateViewportHeader();
+  fetchHealth();
+  setInterval(fetchHealth, 10000);
+})();
+</script>
+</body>
+</html>

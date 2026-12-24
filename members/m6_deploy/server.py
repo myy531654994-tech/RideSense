@@ -7,12 +7,13 @@ import uuid
 from pathlib import Path
 import cv2
 import numpy as np
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 from ultralytics import YOLO
 
 # ★ 锚定 Gitee 仓库根目录，不管在哪个子目录启动都不会报路径错！
 ROOT_DIR = Path(__file__).resolve().parents[2]
+TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
@@ -131,6 +132,26 @@ def run_frame_inference(img_bgr, scene: str, conf: float, enable_verify: bool):
     return res, detections, alerts, ms, imgsz
 
 
+def _create_video_writer(out_path: Path, fps_in: float, size: tuple[int, int]):
+    """优先尝试浏览器原生兼容的 H.264 编码，不可用时回退到 mp4v。"""
+    for fourcc_str in ("avc1", "H264", "mp4v"):
+        writer = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*fourcc_str), fps_in, size)
+        if writer.isOpened():
+            return writer
+        writer.release()
+    return cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), fps_in, size)
+
+
+@app.get("/")
+def dashboard():
+    return send_from_directory(str(TEMPLATE_DIR), "dashboard.html")
+
+
+@app.get("/api/videos/<path:filename>")
+def serve_video(filename: str):
+    return send_from_directory(str(ROOT_DIR / "demo_videos"), filename, conditional=True)
+
+
 @app.get("/api/health")
 def health():
     return jsonify({
@@ -203,7 +224,7 @@ def detect_video():
         cap = cv2.VideoCapture(str(in_path))
         fps_in = cap.get(cv2.CAP_PROP_FPS) or 25.0
         w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        writer = cv2.VideoWriter(str(out_path), cv2.VideoWriter_fourcc(*"mp4v"), fps_in, (w, h))
+        writer = _create_video_writer(out_path, fps_in, (w, h))
 
         frames, total_ms, all_alerts = 0, 0.0, []
         while True:
@@ -231,10 +252,12 @@ def detect_video():
             "alerts_count": len(all_alerts),
             "alerts": all_alerts[:30],  # 仅返前 30 条示例防报文过大
             "output_video_path": out_path.resolve().as_posix(),
+            "output_video_url": f"/api/videos/{out_path.name}",
         })
     except Exception as exc:
         return jsonify({"code": 500, "message": f"视频推理异常: {exc}"}), 500
 
 
 if __name__ == "__main__":
+    print("RideSense 安防指挥大屏: http://127.0.0.1:5000")
     app.run(host="0.0.0.0", port=5000, debug=False, threaded=True)
