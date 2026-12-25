@@ -34,14 +34,18 @@ MOCK_MODE = RUN_MODE == "mock"
 
 app = Flask(__name__)
 DEFAULT_LAN_CLIENTS = (
-    "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7,fe80::/10"
+    "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,"
+    "100.64.0.0/10,198.18.0.0/15,169.254.0.0/16,fc00::/7,fe80::/10"
 )
 DEFAULT_CORS_REGEX = re.compile(
     r"^https?://("
     r"localhost|127\.0\.0\.1|"
     r"10\.\d{1,3}\.\d{1,3}\.\d{1,3}|"
     r"192\.168\.\d{1,3}\.\d{1,3}|"
-    r"172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}"
+    r"172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}|"
+    r"100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}|"
+    r"198\.1[89]\.\d{1,3}\.\d{1,3}|"
+    r"169\.254\.\d{1,3}\.\d{1,3}"
     r")(:\d+)?$"
 )
 
@@ -89,23 +93,53 @@ def is_client_allowed(remote_addr: str | None) -> bool:
 
 
 def get_lan_ips() -> list[str]:
-    ips = []
+    candidates: list[str] = []
+
+    def _add(addr: str | None) -> None:
+        if not addr or addr.startswith("127.") or addr in candidates:
+            return
+        candidates.append(addr)
+
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect(("8.8.8.8", 80))
-            primary = s.getsockname()[0]
-            if primary and not primary.startswith("127."):
-                ips.append(primary)
+            _add(s.getsockname()[0])
     except OSError:
         pass
     try:
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            addr = info[4][0]
-            if addr and not addr.startswith("127.") and addr not in ips:
-                ips.append(addr)
+            _add(info[4][0])
     except OSError:
         pass
-    return ips
+
+    tun_net = ipaddress.ip_network("198.18.0.0/15")
+    cgnat_net = ipaddress.ip_network("100.64.0.0/10")
+    link_local_net = ipaddress.ip_network("169.254.0.0/16")
+    rfc1918_nets = (
+        ipaddress.ip_network("10.0.0.0/8"),
+        ipaddress.ip_network("172.16.0.0/12"),
+        ipaddress.ip_network("192.168.0.0/16"),
+    )
+
+    private_ips: list[str] = []
+    cgnat_ips: list[str] = []
+    other_ips: list[str] = []
+    for addr in candidates:
+        try:
+            ip = ipaddress.ip_address(addr)
+        except ValueError:
+            continue
+        if ip.is_loopback or ip in link_local_net or ip in tun_net:
+            continue
+        if any(ip in net for net in rfc1918_nets):
+            private_ips.append(addr)
+        elif ip in cgnat_net:
+            cgnat_ips.append(addr)
+        else:
+            other_ips.append(addr)
+
+    preferred = private_ips + cgnat_ips + other_ips
+    return preferred if preferred else candidates
 
 
 def find_openssl_bin() -> str | None:
@@ -260,7 +294,12 @@ app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 限制上传 100MB
 @app.before_request
 def restrict_api_clients():
     if request.path.startswith("/api/") and not is_client_allowed(request.remote_addr):
-        return jsonify({"code": 403, "message": "此客户端地址未获准访问 API"}), 403
+        app.logger.warning("拒绝未授权客户端访问 %s: remote_addr=%s", request.path, request.remote_addr)
+        return jsonify({
+            "code": 403,
+            "client_ip": request.remote_addr,
+            "message": f"此客户端地址 ({request.remote_addr}) 未获准访问 API（如需放行校园网/全部设备请设置 RIDESENSE_ALLOWED_CLIENTS=*）",
+        }), 403
 
 # 自动支持 .pt 或成员 5 导出的 .onnx，替换路径即可零改业务代码加速！
 WEIGHT_PATHS = {
