@@ -479,6 +479,63 @@ def count_riders(
 
 
 # ---------------------------------------------------------------------------
+# 骑行头盔空间关联过滤（“有车才判头盔”）
+# ---------------------------------------------------------------------------
+def filter_riding_no_helmet(
+    head_xyxy: Sequence[float],
+    vehicle_boxes: Sequence[Sequence[float]],
+    expand_up: float = 0.85,
+    expand_x: float = 0.15,
+    expand_down: float = 0.05,
+) -> Tuple[bool, Optional[List[float]]]:
+    """判断未戴头盔框是否落在任一两轮车的有效骑行区内。
+
+    将每个两轮车框按与 ``count_riders()`` 相同的几何比例向上外扩
+    ``expand_up * 车高``（默认 0.85）、左右各外扩 ``expand_x * 车宽``（默认 0.15）、
+    向下外扩 ``expand_down * 车高``（默认 0.05）作为“有效骑行区”，
+    仅保留中心点落在区域内的 ``no_helmet`` 框，过滤步行路人。
+
+    Returns
+    -------
+    (is_rider, matched_vehicle_xyxy)
+        匹配到两轮车时返回 ``(True, [x1, y1, x2, y2])``，否则 ``(False, None)``。
+    """
+    try:
+        hx1, hy1, hx2, hy2 = [float(v) for v in head_xyxy]
+    except (TypeError, ValueError):
+        return False, None
+    if not all(math.isfinite(v) for v in (hx1, hy1, hx2, hy2)):
+        return False, None
+    if hx2 <= hx1 or hy2 <= hy1:
+        return False, None
+
+    cx = (hx1 + hx2) / 2.0
+    cy = (hy1 + hy2) / 2.0
+
+    for vbox in vehicle_boxes or ():
+        try:
+            a, b, c, d = [float(v) for v in vbox]
+        except (TypeError, ValueError):
+            continue
+        if not all(math.isfinite(v) for v in (a, b, c, d)):
+            continue
+        vx1, vx2 = min(a, c), max(a, c)
+        vy1, vy2 = min(b, d), max(b, d)
+        vw, vh = vx2 - vx1, vy2 - vy1
+        if vw < 2.0 or vh < 2.0:
+            continue
+
+        zx1 = vx1 - expand_x * vw
+        zy1 = vy1 - expand_up * vh
+        zx2 = vx2 + expand_x * vw
+        zy2 = vy2 + expand_down * vh
+        if zx1 <= cx <= zx2 and zy1 <= cy <= zy2:
+            return True, [round(vx1, 1), round(vy1, 1), round(vx2, 1), round(vy2, 1)]
+
+    return False, None
+
+
+# ---------------------------------------------------------------------------
 # 命令行自测（与手册中的调用方式兼容）
 # ---------------------------------------------------------------------------
 def _parse_bbox(text: str) -> Optional[Tuple[float, float, float, float]]:

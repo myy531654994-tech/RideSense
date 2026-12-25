@@ -1,0 +1,103 @@
+{
+  "promoted": false,
+  "B1_v3_s": {
+    "tag": "B1_v3_s",
+    "map50": 0.7844,
+    "map50_95": 0.4718,
+    "precision": 0.8091,
+    "recall": 0.718,
+    "fire_ap50": 0.7407,
+    "smoke_ap50": 0.8282,
+    "fire_r": 0.6683,
+    "smoke_r": 0.7676,
+    "fire_p": 0.7683,
+    "smoke_p": 0.85,
+    "img_recall": {
+      "conf_0.25": {
+        "fire_hit": 196,
+        "fire_total": 209,
+        "fire_img_recall": 0.9378,
+        "smoke_hit": 308,
+        "smoke_total": 317,
+        "smoke_img_recall": 0.9716
+      },
+      "conf_0.35": {
+        "fire_hit": 190,
+        "fire_total": 209,
+        "fire_img_recall": 0.9091,
+        "smoke_hit": 299,
+        "smoke_total": 317,
+        "smoke_img_recall": 0.9432
+      }
+    },
+    "hard_neg_fp": {
+      "conf_0.25": {
+        "fp": 36,
+        "total": 80,
+        "rate": 0.45
+      },
+      "conf_0.35": {
+        "fp": 21,
+        "total": 80,
+        "rate": 0.2625
+      },
+      "conf_0.50": {
+        "fp": 14,
+        "total": 80,
+        "rate": 0.175
+      }
+    },
+    "size_mb": 19.35,
+    "train_min": 33.9
+  },
+  "B2_v3_s": {
+    "tag": "B2_v3_s",
+    "map50": 0.7746,
+    "map50_95": 0.4566,
+    "precision": 0.7882,
+    "recall": 0.7261,
+    "fire_ap50": 0.7208,
+    "smoke_ap50": 0.8284,
+    "fire_r": 0.6732,
+    "smoke_r": 0.7789,
+    "fire_p": 0.7246,
+    "smoke_p": 0.8518,
+    "img_recall": {
+      "conf_0.25": {
+        "fire_hit": 191,
+        "fire_total": 209,
+        "fire_img_recall": 0.9139,
+        "smoke_hit": 302,
+        "smoke_total": 317,
+        "smoke_img_recall": 0.9527
+      },
+      "conf_0.35": {
+        "fire_hit": 189,
+        "fire_total": 209,
+        "fire_img_recall": 0.9043,
+        "smoke_hit": 288,
+        "smoke_total": 317,
+        "smoke_img_recall": 0.9085
+      }
+    },
+    "hard_neg_fp": {
+      "conf_0.25": {
+        "fp": 5,
+        "total": 80,
+        "rate": 0.0625
+      },
+      "conf_0.35": {
+        "fp": 3,
+        "total": 80,
+        "rate": 0.0375
+      },
+      "conf_0.50": {
+        "fp": 2,
+        "total": 80,
+        "rate": 0.025
+      }
+    },
+    "size_mb": 19.35,
+    "train_min": 71.9
+  }
+}

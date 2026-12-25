@@ -1,0 +1,5 @@
+﻿scene,weight_file,imgsz,pt_size_mb,onnx_size_mb,pt_mean_ms,pt_p95_ms,pytorch_fps,onnx_mean_ms,onnx_p95_ms,onnx_fps,speedup,precision_mode,onnx_provider,hardware,tested_at
+elevator,weights/scene_a_best.pt,640,19.378,18.255,10.191,13.404,98.12,9.389,12.689,106.51,1.086,fp16,CUDAExecutionProvider,NVIDIA GeForce RTX 3060 Laptop GPU,2026-12-25T15:28:03+00:00
+night,weights/scene_night_best.pt,640,19.37,18.255,12.702,14.551,78.73,12.224,14.176,81.81,1.039,fp16,CUDAExecutionProvider,NVIDIA GeForce RTX 3060 Laptop GPU,2026-12-25T15:28:08+00:00
+fire,weights/scene_b_best.pt,640,19.353,18.255,12.615,13.538,79.27,12.269,14.313,81.51,1.028,fp16,CUDAExecutionProvider,NVIDIA GeForce RTX 3060 Laptop GPU,2026-12-25T15:28:13+00:00
+riding,weights/scene_c_best.pt,960,19.383,18.356,23.979,24.649,41.7,19.407,20.098,51.53,1.236,fp16,CUDAExecutionProvider,NVIDIA GeForce RTX 3060 Laptop GPU,2026-12-25T15:28:21+00:00

@@ -1,8 +1,9 @@
-# 成员 5 独立基准数据集配置（由 members/m5_bench/prepare_dataset.py 生成/更新）
-path: ./datasets/bench_data
-train: train/images
-val: valid/images
-test: test/images
+# RideSense 成员 5 — 五代 YOLO 公平横向评测基准数据集
+# 统一复用真实电梯入梯监控数据集 datasets/scene_a（1,280 train / 160 val / 160 test）
+path: ./datasets/scene_a
+train: images/train
+val: images/val
+test: images/test
 
-nc: 1
-names: ['bicycle']
+nc: 2
+names: ['ebike', 'bicycle']

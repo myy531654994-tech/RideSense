@@ -16,9 +16,10 @@
 
 - 二分类验证集：`M4_n` Top-1 **94.38%**，超过 92% 目标；`M4_s` Top-1 93.75%；
 - 最终部署权重选择 `M4_n`（1.53M 参数）；CPU 端到端单张图片 `predict` 平均 20.48 ms；
-- 真火测试图：`verify_roi = (True, 0.820)`；夕阳测试图：`(False, 0.000)`；
+- 真火测试图：`verify_roi = (True, 0.820)`；夕阳测试图：`(False, 0.000)`；与现役无泄漏 `B2_v3_s` 联合将 80 张纯负样本误报由 `3/80 (3.8%)` 降至 **`1/80 (1.2%)`**；
 - 双人骑行测试图：`count_riders = 2`；
-- 29 条接口/几何/训练逻辑单测全部通过。
+- 骑行头盔空间过滤：`filter_riding_no_helmet()` 在 `demo_riding_ped_filter.jpg` 精准过滤步行路人（`raw=2 → kept=1`）；
+- **35 条**接口/几何/空间过滤/训练逻辑单测全部通过。
 
 > **重要口径**：本机没有可用 CUDA GPU，以上耗时是 **CPU** 数据，不是 V100 数据。手册要求的
 > “单图 `<5 ms` @ V100”本次没有 V100 实测条件，因此不填写虚构值；同一模型的训练验证日志中，
@@ -123,7 +124,11 @@ D-Fire 测试集是 900 张子集，验证集每类 80 张，因此 Top-1 存在
 
 ![双载检测结果](screenshots/double_ride.jpg)
 
-### 4.3 延迟加载与线程安全
+### 4.3 骑行头盔空间关联过滤（`filter_riding_no_helmet`）
+
+针对道路场景“步行路人未戴头盔被误判为骑行违规”的痛点，新增 `filter_riding_no_helmet(head_xyxy, vehicle_boxes)`：将两轮车框向上外扩 `0.85 × 车高`、左右 `0.15 × 车宽`、向下 `0.05 × 车高` 作为有效骑行区，仅保留中心点落在骑行区内的 `no_helmet` 框（「有车才判头盔」）。
+
+### 4.4 延迟加载与线程安全
 
 分类器与 Pose 模型都在首次调用时加载；两个模型各有锁。`get_status()` 可供 Flask 健康检查查看
 权重/加载状态，但不触发下载。Pose 权重优先从 `weights/yolo26n-pose.pt` 或仓库根目录读取。
@@ -132,8 +137,9 @@ D-Fire 测试集是 900 张子集，验证集每类 80 张，因此 Top-1 存在
 
 | 调用条件 | 触发函数 | 对 JSON 的影响 |
 | :--- | :--- | :--- |
-| `fire` + `verify=true` | `verify_roi(crop, 0.5)` | 检测项写入 `verified`、`verify_score`；假火框及其 P0 告警被过滤 |
+| `fire` + `verify=true` | `verify_roi(crop, 0.5)` | 检测项写入 `verified`、`verify_score`；假火框及其 P0 告警被过滤（联合 `B2_v3_s` 误报 `3/80 → 1/80`） |
 | `elevator`/`night` + `verify=true` | `count_riders(ebike, image)` | `ebike` 项写入 `riders_count`；`>=2` 追加 P2 `double_riding` |
+| `riding` + `verify=true` | `filter_riding_no_helmet(head, veh_boxes)` | 写入 `verified=True`、`on_vehicle=True`、`vehicle_bbox`；过滤步行路人 |
 | 任意场景 + `verify=false` | 不调用 | 保持一级检测 JSON 不变 |
 
 签名固定为：
@@ -141,12 +147,13 @@ D-Fire 测试集是 900 张子集，验证集每类 80 张，因此 Top-1 存在
 ```python
 verify_roi(crop_bgr, thresh: float = 0.5) -> tuple[bool, float]
 count_riders(ebike_xyxy: list[float], img_bgr, kpt_conf: float = 0.3) -> int
+filter_riding_no_helmet(head_xyxy, vehicle_boxes) -> tuple[bool, list[float] | None]
 ```
 
 ## 6. 验证记录
 
-- 29 条单测全部通过：函数签名、阈值、类别顺序、fail-open、单/双载、车外路人、下半身一致性、
-  站立姿态、全图回退、非法输入、训练选择逻辑、标签解析等。
+- **35 条单测全部通过**：函数签名、阈值、类别顺序、fail-open、单/双载、车外路人、下半身一致性、
+  站立姿态、全图回退、骑行头盔空间关联过滤（`RidingHelmetFilterTest` 6 条）、非法输入、训练选择逻辑、标签解析等。
 - 真火/夕阳测试见 4.1；
 - 双人骑行测试见 4.2；
 - 额外用 `test_imgs/passerby_ebike.jpg`（站立在车旁的人）测试 4 个车框：3 个返回 0 人，
@@ -161,7 +168,7 @@ count_riders(ebike_xyxy: list[float], img_bgr, kpt_conf: float = 0.3) -> int
 | 接口签名 | 100% 一致 | 通过 |
 | `verify` 拦截夕阳 | 应过滤 | 通过（real_score 0.0） |
 | 双载 | 返回人数、>=2 告警 | 测试图返回 2 |
-| 单元测试 | 通过 | 29/29 |
+| 单元测试 | 通过 | **35/35** |
 
 ## 8. 已知局限
 

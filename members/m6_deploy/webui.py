@@ -1,11 +1,12 @@
 # webui.py — 启动: 先运行 python server.py，再运行 python webui.py (访问 http://localhost:7860)
 import base64
+import os
 import cv2
 import gradio as gr
 import numpy as np
 import requests
 
-FLASK_BASE = "http://127.0.0.1:5000"
+FLASK_BASE = os.environ.get("RIDESENSE_API", "http://127.0.0.1:5000").rstrip("/")
 
 
 def run_image(img_rgb, scene, conf, verify):
@@ -69,7 +70,7 @@ with gr.Blocks(title="驭见（RideSense）电动自行车全场景安全智能�
         with gr.Row():
             dd_scene = gr.Dropdown(["elevator", "night", "fire", "riding"], value="elevator", label="场景切换")
             sl_conf = gr.Slider(0.10, 0.90, value=0.35, step=0.05, label="置信度阈值")
-            chk_verify = gr.Checkbox(value=False, label="开启二级复核/双载 (verify=true)")
+            chk_verify = gr.Checkbox(value=False, label="开启二级复核（火情抑误报 / 双载判定 / 骑行头盔过滤）")
             btn_img = gr.Button("调用 Flask 检测", variant="primary")
         out_json = gr.JSON(label="Flask 标准 JSON 响应报文")
         btn_img.click(run_image, [in_img, dd_scene, sl_conf, chk_verify], [out_img, out_json])
@@ -81,7 +82,7 @@ with gr.Blocks(title="驭见（RideSense）电动自行车全场景安全智能�
         with gr.Row():
             v_scene = gr.Dropdown(["elevator", "night", "fire", "riding"], value="elevator", label="场景切换")
             v_conf = gr.Slider(0.10, 0.90, value=0.35, step=0.05, label="置信度阈值")
-            v_verify = gr.Checkbox(value=False, label="开启二级复核")
+            v_verify = gr.Checkbox(value=False, label="开启二级复核（火情抑误报 / 双载判定 / 骑行头盔过滤）")
             btn_vid = gr.Button("调用 Flask 分析视频", variant="primary")
         out_stat = gr.Textbox(label="吞吐统计")
         btn_vid.click(run_video, [in_vid, v_scene, v_conf, v_verify], [out_vid, out_stat])

@@ -2,7 +2,6 @@ path: ./datasets/scene_b
 train: train_neg.txt
 val: images/val
 test: images/test
+
 nc: 2
-names:
-  0: fire
-  1: smoke
+names: ['fire', 'smoke']

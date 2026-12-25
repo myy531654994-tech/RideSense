@@ -10,9 +10,9 @@
 - [x] 训练对比：`M4_n` 与 `M4_s` 均在相同 CPU 环境完成 30 epoch。
 - [x] 实测结果：`M4_n` Top-1 **94.38%**（1.53M 参数），`M4_s` Top-1 **93.75%**（5.45M 参数）。
 - [x] 最终权重：选择 `M4_n`，已复制为 [stage2_cls_best.pt](../../weights/stage2_cls_best.pt)。
-- [x] `verify.py` 完整契约、Pose 960 分辨率、原图回退和站立姿态过滤均已实现。
-- [x] 29 条接口/几何/训练选择逻辑单测通过。
-- [x] 真实测试：真火 0.82、夕阳 0.00、双人骑行人数 2；截图与结果已写入 `report/`。
+- [x] `verify.py` 完整契约、Pose 960 分辨率、原图回退、站立姿态过滤及 `filter_riding_no_helmet()` 空间关联过滤均已实现。
+- [x] **35 条**接口/几何/空间过滤/训练选择逻辑单测全部通过。
+- [x] 真实测试：真火 `0.82`、夕阳 `0.00`、双人骑行人数 `2`；与 `B2_v3_s` 联合将 80 张无泄漏纯负样本误报由 `3/80 (3.8%)` 降至 **`1/80 (1.2%)`**；截图与结果已写入 `report/`。
 
 > **环境说明**：本次训练在本机 **CPU（Intel i7-1260P，torch 2.15.0+cpu）** 上完成，没有使用
 > 云 GPU。Top-1 为验证集实测值；`M4_n` 单张图片端到端 `predict` 平均耗时 **20.48 ms**（CPU）。
@@ -110,7 +110,7 @@ python members/m4_verify/train_compare.py \
 ## 3. Flask 契约（Step 4）
 
 ```python
-from members.m4_verify.verify import verify_roi, count_riders
+from members.m4_verify.verify import verify_roi, count_riders, filter_riding_no_helmet
 ```
 
 - `verify_roi(crop_bgr, thresh=0.5) -> (is_real, real_score)`
@@ -121,14 +121,17 @@ from members.m4_verify.verify import verify_roi, count_riders
   - 使用 `imgsz=960` 进行 Pose 推理；若裁剪 ROI 计数不足 2，自动用全图再复核一次。
   - 加入“高髋部 + 双腿伸直”的站立姿态过滤，减少车旁路人误计。
   - 通过环境变量 `RIDESENSE_POSE_IMGSZ` 可覆盖输入分辨率（默认 960）。
-- 两个模型都延迟加载；`get_status()` 可返回权重/加载状态，不触发下载。
+- `filter_riding_no_helmet(head_xyxy, vehicle_boxes) -> (on_vehicle, matched_vehicle)`
+  - 将两轮车框向上外扩 `0.85 × 车高`、左右 `0.15 × 车宽`、向下 `0.05 × 车高` 构造有效骑行区，仅保留中心点落在骑行区内的 `no_helmet` 框（「有车才判头盔」），直接剔除步行路人误报。
+- 两个模型都延迟加载；`get_status()` / `get_verify_status()` 可返回权重/加载状态，不触发下载。
 
-Flask 调用规则不变：
+Flask 调用规则：
 
 | 场景 + 参数 | 触发 | 结果 |
 | :--- | :--- | :--- |
-| `fire` + `verify=true` | `verify_roi` | 写入 `verified`、`verify_score`；`False` 时过滤该框与 P0 告警 |
+| `fire` + `verify=true` | `verify_roi` | 写入 `verified`、`verify_score`；`False` 时过滤该框与 P0 告警（与 `B2_v3_s` 联合误报降至 `1/80 = 1.2%`） |
 | `elevator` / `night` + `verify=true` | `count_riders` | `ebike` 框写入 `riders_count`；`>=2` 追加 P2 `double_riding` |
+| `riding` + `verify=true` | `filter_riding_no_helmet` | 写入 `verified=True`、`on_vehicle=True`、`vehicle_bbox`；非骑行区步行路人直接过滤 |
 | 任意场景 + `verify=false` | 不调用 | 保持一级检测 JSON 不变 |
 
 `ROOT_DIR = Path(__file__).resolve().parents[2]` 锚定仓库根目录，不依赖当前工作目录。
@@ -137,7 +140,7 @@ Flask 调用规则不变：
 ## 4. 自测与截图（Step 5）
 
 ```bash
-# 29 条单测（不依赖真实权重）
+# 35 条单测（不依赖真实权重）
 python -m unittest discover -s members/m4_verify/tests -v
 
 # 单图自测

@@ -1,36 +1,61 @@
-"""YOLO12s 专用训练入口：在 Tesla V100 (Volta sm_70) 上强制回退标准 SDPA。
+"""V100 Volta (sm_70) 兼容入口：禁用 FlashAttention-2，回退 SDPA 训练 YOLO12s。"""
 
-手册：若 yolo12s.pt 在 V100 仍提示 SDPA/FlashAttention 异常，用本脚本启动。
-用法: python members/m5_bench/train_v12.py
-"""
+from __future__ import annotations
 
+import argparse
 import os
+from pathlib import Path
 
-os.environ.setdefault("TORCH_BACKENDS_CUDA_ENABLE_FLASH_SDP", "0")
-os.environ.setdefault("ULTRALYTICS_FLASH_ATTN", "0")
+os.environ["TORCH_BACKENDS_CUDA_ENABLE_FLASH_SDP"] = "0"
+os.environ["ULTRALYTICS_FLASH_ATTN"] = "0"
 
 import torch
 
-torch.backends.cuda.enable_flash_sdp(False)
-torch.backends.cuda.enable_mem_efficient_sdp(True)
-torch.backends.cuda.enable_math_sdp(True)
-
-from pathlib import Path
+if hasattr(torch.backends.cuda, "enable_flash_sdp"):
+    torch.backends.cuda.enable_flash_sdp(False)
+if hasattr(torch.backends.cuda, "enable_mem_efficient_sdp"):
+    torch.backends.cuda.enable_mem_efficient_sdp(True)
+if hasattr(torch.backends.cuda, "enable_math_sdp"):
+    torch.backends.cuda.enable_math_sdp(True)
 
 from ultralytics import YOLO
 
 ROOT = Path(__file__).resolve().parents[2]
+MODULE = Path(__file__).resolve().parent
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", default=str(MODULE / "bench_data.yaml"))
+    parser.add_argument("--epochs", type=int, default=30)
+    parser.add_argument("--imgsz", type=int, default=640)
+    parser.add_argument("--batch", type=int, default=12)
+    parser.add_argument("--device", default="0")
+    parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--name", default="V12s")
+    args = parser.parse_args()
+
+    pretrained = ROOT / "results" / "m5" / "pretrained" / "yolo12s.pt"
+    pretrained.parent.mkdir(parents=True, exist_ok=True)
+    model = YOLO(str(pretrained))
+    model.train(
+        data=str(Path(args.data).resolve()),
+        epochs=args.epochs,
+        imgsz=args.imgsz,
+        batch=args.batch,
+        device=args.device,
+        workers=args.workers,
+        seed=args.seed,
+        amp=True,
+        close_mosaic=10,
+        patience=args.epochs,
+        project=str(ROOT / "results" / "m5"),
+        name=args.name,
+        exist_ok=True,
+    )
+    return 0
 
 
 if __name__ == "__main__":
-    YOLO("yolo12s.pt").train(
-        data=str(ROOT / "members" / "m5_bench" / "bench_data.yaml"),
-        epochs=50,
-        imgsz=640,
-        batch=16,
-        device=0,
-        seed=42,
-        workers=4,
-        project=str(ROOT / "results" / "m5"),
-        name="V12s",
-    )
+    raise SystemExit(main())

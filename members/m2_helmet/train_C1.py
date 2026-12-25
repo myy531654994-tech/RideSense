@@ -38,22 +38,25 @@ class VocLabelYOLODataset(YOLODataset):
     """
 
     def get_img_files(self, img_path):
-        p = Path(img_path)
-        if p.is_file() and p.suffix.lower() == ".txt":
-            ids = [x.strip() for x in p.read_text(encoding="utf-8").splitlines() if x.strip()]
-            if ids and all(not Path(i).suffix for i in ids):   # 纯 id 列表才走这里
-                root = p.parents[2]                            # ImageSets/Main/x.txt -> 数据集根
-                return [str(root / "JPEGImages" / f"{i}.jpg") for i in ids]
+        if isinstance(img_path, (str, Path)):
+            p = Path(img_path)
+            if p.is_file() and p.suffix.lower() == ".txt":
+                ids = [x.strip() for x in p.read_text(encoding="utf-8").splitlines() if x.strip()]
+                if ids and all(not Path(i).suffix for i in ids):   # 纯 id 列表才走这里
+                    root = p.parents[2]                            # ImageSets/Main/x.txt -> 数据集根
+                    return [str(root / "JPEGImages" / f"{i}.jpg") for i in ids]
         return super().get_img_files(img_path)
 
     def get_label_files(self):
-        self.label_files = [
-            str(Path(p).with_suffix(".txt")).replace(
-                f"{os.sep}JPEGImages{os.sep}", f"{os.sep}labels_all{os.sep}"
-            )
-            for p in self.im_files
-        ]
-        return self.label_files
+        if any(f"{os.sep}JPEGImages{os.sep}" in str(p) for p in self.im_files):
+            self.label_files = [
+                str(Path(p).with_suffix(".txt")).replace(
+                    f"{os.sep}JPEGImages{os.sep}", f"{os.sep}labels_all{os.sep}"
+                )
+                for p in self.im_files
+            ]
+            return self.label_files
+        return super().get_label_files()
 
     def _load_or_scan_cache(self, cache_path, cache_hash):
         # 标签缓存改放系统临时目录，避免往你的数据集目录里塞 labels_all.cache

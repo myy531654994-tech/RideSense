@@ -260,5 +260,62 @@ class RiderTest(unittest.TestCase):
             self.assertEqual(verify.count_riders(self.bbox, self.image), 0)
 
 
+class RidingHelmetFilterTest(unittest.TestCase):
+    def test_rider_above_two_wheeler_matches(self):
+        # vehicle: w=200, h=200 -> riding zone x:[70, 330], y:[130, 510]
+        vehicle = [100.0, 300.0, 300.0, 500.0]
+        # head center: (200, 200) -> inside riding zone
+        head = [175.0, 175.0, 225.0, 225.0]
+        ok, matched = verify.filter_riding_no_helmet(head, [vehicle])
+        self.assertTrue(ok)
+        self.assertEqual(matched, [100.0, 300.0, 300.0, 500.0])
+
+    def test_pedestrian_beside_vehicle_filtered_out(self):
+        vehicle = [100.0, 300.0, 300.0, 500.0]
+        # head center: (420, 200) -> far to the right of riding zone x:[70, 330]
+        head = [395.0, 175.0, 445.0, 225.0]
+        ok, matched = verify.filter_riding_no_helmet(head, [vehicle])
+        self.assertFalse(ok)
+        self.assertIsNone(matched)
+
+    def test_pedestrian_with_no_vehicles_filtered_out(self):
+        head = [175.0, 175.0, 225.0, 225.0]
+        ok, matched = verify.filter_riding_no_helmet(head, [])
+        self.assertFalse(ok)
+        self.assertIsNone(matched)
+
+    def test_head_above_riding_zone_filtered_out(self):
+        vehicle = [100.0, 300.0, 300.0, 500.0]
+        # zone top zy1 = 300 - 0.85 * 200 = 130; head center y = 100
+        head = [175.0, 80.0, 225.0, 120.0]
+        ok, matched = verify.filter_riding_no_helmet(head, [vehicle])
+        self.assertFalse(ok)
+        self.assertIsNone(matched)
+
+    def test_multiple_vehicles_matches_correct_one(self):
+        v1 = [100.0, 300.0, 260.0, 460.0]
+        v2 = [500.0, 320.0, 680.0, 500.0]
+        head = [560.0, 240.0, 620.0, 290.0]
+        ok, matched = verify.filter_riding_no_helmet(head, [v1, v2])
+        self.assertTrue(ok)
+        self.assertEqual(matched, [500.0, 320.0, 680.0, 500.0])
+
+    def test_invalid_or_degenerate_boxes_safe(self):
+        valid_head = [175.0, 175.0, 225.0, 225.0]
+        valid_vehicle = [100.0, 300.0, 300.0, 500.0]
+        self.assertEqual(verify.filter_riding_no_helmet([1, 2, 3], [valid_vehicle]), (False, None))
+        self.assertEqual(verify.filter_riding_no_helmet([20, 20, 10, 10], [valid_vehicle]), (False, None))
+        self.assertEqual(
+            verify.filter_riding_no_helmet(
+                [float("nan"), 0.0, 10.0, 10.0], [valid_vehicle]
+            ),
+            (False, None),
+        )
+        self.assertEqual(
+            verify.filter_riding_no_helmet(valid_head, [[1, 2], [10, 10, 10, 10], [float("inf"), 0, 100, 100]]),
+            (False, None),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

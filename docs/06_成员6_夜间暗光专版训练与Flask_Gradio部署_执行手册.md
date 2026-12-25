@@ -182,8 +182,8 @@ cp results/m6/N2_night_mix/weights/best.pt weights/scene_night_best.pt
 ### 夜间对比回填表
 | 实验组 | 训练集构成 | 白天 `val` `mAP@0.5` | 合成 `test_night` `mAP@0.5` | **真实 `test_real` `mAP@0.5` / Recall** |
 | :---: | :--- | :---: | :---: | :---: |
-| **N1** | 纯白天原图 | _待填_ | _待填_ | _待填 / 待填_ |
-| **N2** | 白天原图 + **30% 暗光压暗/噪点图** | _待填_ | _待填_ | _待填 / 待填_ |
+| **N1** | 纯白天原图（`scene_a_best.pt` 参考） | `0.9491` | `0.8163` | _待采集实拍_ |
+| **N2** | 白天原图 + **30% 暗光压暗/噪点图**（`15` 轮微调） | `0.953` | **`0.9354` (+11.91%)** | _待采集实拍_ |
 
 ---
 
@@ -231,18 +231,21 @@ cp results/m6/N2_night_mix/weights/best.pt weights/scene_night_best.pt
 实现源码以 [`members/m6_deploy/server.py`](../members/m6_deploy/server.py) 为准，避免文档内复制的旧代码与仓库实现分叉。
 
 ```powershell
+# 默认 auto 模式：四个场景权重齐全时自动启用真实推理，缺失时回退 Mock
+python members/m6_deploy/server.py
+
 # 离线 Mock 联调：不加载模型，响应标记 mock_mode=true
 $env:RIDESENSE_MODE = "mock"
 python members/m6_deploy/server.py
 
-# 真实推理：四个场景权重必须全部存在，否则服务启动时报出缺失路径
+# 严格真实推理：四个场景权重必须全部存在，否则服务启动时报出缺失路径
 $env:RIDESENSE_MODE = "real"
 python members/m6_deploy/server.py
 ```
 
-`GET /api/health` 返回 `verify_capabilities`，分别说明消防分类复核和双载姿态复核是否可用。成员4复核模型只从本地 `weights/` 加载：`weights/stage2_cls_best.pt` 与 `weights/yolo26n-pose.pt`。资产缺失时服务仍可启动，但对应场景调用 `verify=true` 会返回 HTTP `503`，不会联网下载或静默跳过复核。
+`GET /api/health` 返回 `verify_capabilities`，分别说明消防分类复核（`fire`）、双载姿态复核（`double_riding`）和骑行头盔两轮车空间关联过滤（`riding_helmet`）是否可用。成员4复核模型只从本地 `weights/` 加载：`weights/stage2_cls_best.pt` 与 `weights/yolo26n-pose.pt`；骑行空间关联过滤复用 `weights/scene_a_best.pt` 与 `scene_c` 内置 `two_wheeler` 框（向上外扩 `0.85 × 车高`，过滤步行路人）。资产缺失时服务仍可启动，但对应场景调用 `verify=true` 会返回 HTTP `503`，不会联网下载或静默跳过复核。
 
-消防复核过滤后的框也会从单图标注图和视频输出画面中移除，保证画面与 JSON 告警一致。输出视频保留小时数可通过 `RIDESENSE_VIDEO_RETENTION_HOURS` 调整，默认 24 小时。
+消防复核裁剪框按规范四周外扩 25% 上下文，过滤后的框和被剔除的步行路人 `no_helmet` 框也会从单图标注图和视频输出画面中移除，保证画面与 JSON 告警一致。视频导出在 Windows 下优先使用 `cv2.CAP_MSMF` 输出浏览器原生可播的 H.264（`avc1`），依次回退 `avc1`/`H264`、WebM（`VP80`）与 `mp4v`。输出视频保留小时数可通过 `RIDESENSE_VIDEO_RETENTION_HOURS` 调整，默认 24 小时。
 
 服务默认只监听 `127.0.0.1`，API 默认只接受本机请求。只有确实需要异机前端访问时，才将 `RIDESENSE_HOST` 设为 `0.0.0.0`，并通过 `RIDESENSE_ALLOWED_CLIENTS` 配置获准的前端电脑 IP、通过 `RIDESENSE_CORS_ORIGINS` 配置精确页面来源。CORS 是浏览器来源限制，客户端 IP 白名单才会拒绝其他 API 请求。
 

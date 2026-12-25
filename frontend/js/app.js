@@ -5,10 +5,11 @@
   const API_BASE = (() => {
     const q = new URLSearchParams(window.location.search).get("api");
     if (q) return q.replace(/\/+$/, "");
-    const isSameFlask =
-      window.location.protocol.startsWith("http") &&
-      (window.location.port === "5000" || window.location.port === "");
-    return isSameFlask ? "" : "http://127.0.0.1:5000";
+    if (!window.location.protocol.startsWith("http")) return "http://127.0.0.1:5000";
+    if (window.location.port === "8080") {
+      return `${window.location.protocol}//${window.location.hostname}:5000`;
+    }
+    return "";
   })();
 
   const SCENES = {
@@ -22,7 +23,7 @@
       name: "夜间低照度",
       modelFallback: "weights/scene_night_best.pt",
       imgsz: 640,
-      verifyHint: "开启后调用 count_riders 判定双载"
+      verifyHint: "自动启用暗光 CLAHE+Gamma 对比度增强；开启复核后调用 count_riders 判定双载"
     },
     fire: {
       name: "消防明火",
@@ -34,7 +35,7 @@
       name: "骑行头盔",
       modelFallback: "weights/scene_c_best.pt",
       imgsz: 960,
-      verifyHint: "当前场景默认使用高分辨率检测"
+      verifyHint: "开启后检测两轮车并向上外扩 0.85×车高，仅保留骑行区内的未戴头盔告警（过滤步行路人）"
     }
   };
 
@@ -70,14 +71,18 @@
     sampleMode: false,
     health: null,
     selectedImageFile: null,
+    selectedImageUrl: null,
     selectedVideoFile: null,
+    selectedVideoUrl: null,
     lastResponse: null,
     lastAnnotatedUrl: null,
+    lastEnhancedUrl: null,
     alerts: [],
     alertFilter: "ALL",
     camStream: null,
     camActive: false,
-    camBusy: false
+    camBusy: false,
+    httpsPort: null
   };
 
   const $ = (id) => document.getElementById(id);
@@ -87,12 +92,15 @@
     btnSample: $("btnSample"),
     imageInput: $("imageInput"),
     videoInput: $("videoInput"),
+    cameraCaptureInput: $("cameraCaptureInput"),
     btnChooseImage: $("btnChooseImage"),
     btnRunImage: $("btnRunImage"),
     btnChooseVideo: $("btnChooseVideo"),
     btnRunVideo: $("btnRunVideo"),
     btnStartCam: $("btnStartCam"),
     btnStopCam: $("btnStopCam"),
+    btnSnapPhoto: $("btnSnapPhoto"),
+    btnSwitchHttps: $("btnSwitchHttps"),
     btnEmptyUpload: $("btnEmptyUpload"),
     actionsImage: $("actionsImage"),
     actionsVideo: $("actionsVideo"),
@@ -177,6 +185,7 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       state.health = data;
+      state.httpsPort = data.https_port || null;
       const modeLabel = data.mock_mode ? "Mock 联调（无模型）" : "真实权重";
       const verifyLabel = data.verify_enabled ? " · 复核就绪" : "";
       dom.connStatus.className = "conn-status online";
@@ -184,12 +193,24 @@
       dom.nodeSummary.textContent = `${Object.keys(data.scenes || {}).length}/4`;
     } catch (_) {
       state.health = null;
+      state.httpsPort = null;
       dom.connStatus.className = "conn-status offline";
       dom.connText.textContent = "后端未连接";
       dom.nodeSummary.textContent = "0/4";
     }
+    updateCameraHttpsButton();
     renderModelTable();
     updateOsd();
+  }
+
+  function getHttpsUrl() {
+    if (!state.httpsPort) return "";
+    return `https://${window.location.hostname}:${state.httpsPort}${window.location.pathname}${window.location.search}`;
+  }
+
+  function updateCameraHttpsButton() {
+    const needHttps = !window.isSecureContext && window.location.protocol === "http:" && Boolean(state.httpsPort);
+    dom.btnSwitchHttps.hidden = !needHttps;
   }
 
   function renderModelTable() {
@@ -224,8 +245,12 @@
     const natH = dom.previewImg.naturalHeight;
     const sizeText = natW && natH && !dom.previewImg.hidden ? ` · ${natW}×${natH}` : "";
 
+    const enhancedActive =
+      state.scene === "night" ||
+      (state.scene === "riding" && Boolean(state.lastResponse?.night_enhanced));
+    const enhText = enhancedActive ? " · 低照度对比度增强" : "";
     dom.osdMain.textContent = `${info.name} · ${modelFile}`;
-    dom.osdMeta.textContent = `imgsz=${imgsz}${sizeText}`;
+    dom.osdMeta.textContent = `imgsz=${imgsz}${enhText}${sizeText}`;
     dom.sampleTag.hidden = !state.sampleMode;
     dom.verifyHint.textContent = info.verifyHint;
   }
@@ -236,11 +261,15 @@
     document.querySelectorAll(".scene-tab").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.scene === scene);
     });
+    if (scene !== "night" && scene !== "riding") {
+      state.lastEnhancedUrl = null;
+    }
     renderModelTable();
     updateOsd();
     if (state.sampleMode) {
       loadSampleFrame();
     } else if (state.mode === "image" && state.selectedImageFile) {
+      updateMediaVisibility();
       runImageDetect();
     }
   }
@@ -255,6 +284,7 @@
     dom.actionsImage.hidden = mode !== "image";
     dom.actionsVideo.hidden = mode !== "video";
     dom.actionsCamera.hidden = mode !== "camera";
+    updateCameraHttpsButton();
     updateMediaVisibility();
   }
 
@@ -297,6 +327,20 @@
       clearCanvas();
     } else {
       dom.previewImg.hidden = false;
+      if (!state.sampleMode && state.selectedImageUrl) {
+        const targetSrc =
+          (state.scene === "night" || state.scene === "riding") && state.lastEnhancedUrl
+            ? state.lastEnhancedUrl
+            : state.selectedImageUrl;
+        if (dom.previewImg.getAttribute("src") !== targetSrc) {
+          dom.previewImg.onload = () => {
+            dom.previewImg.onload = null;
+            drawBoxes(state.lastResponse?.detections || []);
+          };
+          dom.previewImg.src = targetSrc;
+          return;
+        }
+      }
       drawBoxes(state.lastResponse?.detections || []);
     }
   }
@@ -376,7 +420,8 @@
 
       const cn = CLASS_CN[d.class_name] || d.class_name;
       let label = `${cn} ${Math.round((d.confidence || 0) * 100)}%`;
-      if (d.verified === true) label += " · 已复核";
+      if (d.on_vehicle === true) label += " · 骑行区确认";
+      else if (d.verified === true) label += " · 已复核";
       if (typeof d.riders_count === "number" && d.riders_count >= 2) label += ` · ${d.riders_count}人`;
 
       ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
@@ -410,7 +455,8 @@
     dom.metricLatency.textContent = ms ? ms.toFixed(1) : "--";
     dom.metricFps.textContent = fps ? fps.toFixed(1) : "--";
     dom.metricObjects.textContent = String(detections.length);
-    dom.metricAlertCount.textContent = `${alerts.length} 条告警`;
+    const alertTotal = typeof resp.alerts_count === "number" ? resp.alerts_count : alerts.length;
+    dom.metricAlertCount.textContent = `${alertTotal} 条告警`;
 
     const rank = { P0: 3, P1: 2, P2: 1, INFO: 0 };
     let topLevel = "INFO";
@@ -422,6 +468,13 @@
 
     if (resp.annotated_image_base64) {
       state.lastAnnotatedUrl = resp.annotated_image_base64;
+    }
+    if (resp.enhanced_image_base64) {
+      state.lastEnhancedUrl = resp.enhanced_image_base64;
+    } else if (resp.scene !== "night" && resp.scene !== "riding") {
+      state.lastEnhancedUrl = null;
+    } else if (!resp.night_enhanced) {
+      state.lastEnhancedUrl = null;
     }
 
     // Banner
@@ -443,7 +496,8 @@
         const cn = CLASS_CN[d.class_name] || d.class_name;
         const pct = Math.round((d.confidence || 0) * 100);
         const extras = [];
-        if (d.verified === true) extras.push(`二级复核通过 (${d.verify_score ?? "--"})`);
+        if (d.on_vehicle === true) extras.push("两轮车骑行区关联通过");
+        else if (d.verified === true) extras.push(`二级复核通过 (${d.verify_score ?? "--"})`);
         if (typeof d.riders_count === "number") extras.push(`姿态计数：${d.riders_count} 人`);
         return `
           <div class="det-row">
@@ -465,6 +519,9 @@
     const printable = { ...resp };
     if (printable.annotated_image_base64) {
       printable.annotated_image_base64 = `[base64 image, ${printable.annotated_image_base64.length} chars]`;
+    }
+    if (printable.enhanced_image_base64) {
+      printable.enhanced_image_base64 = `[base64 enhanced image, ${printable.enhanced_image_base64.length} chars]`;
     }
     dom.rawReqLine.textContent = `${isSample ? "[样例] " : ""}${endpoint} · ${resp.code} · ${nowTime()}`;
     dom.jsonView.innerHTML = highlightJson(printable);
@@ -544,10 +601,17 @@
     setMode("image");
     state.selectedImageFile = file;
     state.lastAnnotatedUrl = null;
+    state.lastEnhancedUrl = null;
     dom.btnRunImage.disabled = false;
 
+    if (state.selectedImageUrl) {
+      URL.revokeObjectURL(state.selectedImageUrl);
+      state.selectedImageUrl = null;
+    }
     const url = URL.createObjectURL(file);
+    state.selectedImageUrl = url;
     dom.previewImg.onload = () => {
+      dom.previewImg.onload = null;
       updateMediaVisibility();
       updateOsd();
       runImageDetect();
@@ -569,6 +633,8 @@
       fd.append("conf", state.conf.toFixed(2));
       fd.append("verify", String(state.verify));
       fd.append("return_image", state.overlay === "backend" ? "true" : "false");
+      fd.append("return_enhanced", (state.scene === "night" || state.scene === "riding") ? "true" : "false");
+      state.lastEnhancedUrl = null;
 
       const res = await fetch(`${API_BASE}/api/detect`, { method: "POST", body: fd });
       const data = await res.json();
@@ -590,7 +656,13 @@
     setMode("video");
     state.selectedVideoFile = file;
     dom.btnRunVideo.disabled = false;
-    dom.resultVideo.src = URL.createObjectURL(file);
+    if (state.selectedVideoUrl) {
+      URL.revokeObjectURL(state.selectedVideoUrl);
+      state.selectedVideoUrl = null;
+    }
+    const vurl = URL.createObjectURL(file);
+    state.selectedVideoUrl = vurl;
+    dom.resultVideo.src = vurl;
     updateMediaVisibility();
     toast(`已加载视频：${file.name}`);
   }
@@ -629,12 +701,17 @@
   async function startCamera() {
     setSampleMode(false);
     if (!navigator.mediaDevices?.getUserMedia) {
-      toast("当前环境不支持调用摄像头（需 localhost 或 HTTPS）", true);
+      if (state.httpsPort && window.location.protocol === "http:") {
+        updateCameraHttpsButton();
+        toast("局域网调用摄像头需 HTTPS：请点击上方「切换 HTTPS 开镜头」（首次打开点「高级 → 继续前往」），或改用「拍照检测」", true);
+      } else {
+        toast("当前环境不支持实时镜头（需 localhost 或 HTTPS），可点击「拍照检测」上传照片", true);
+      }
       return;
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false
       });
       state.camStream = stream;
@@ -749,13 +826,19 @@
     } else {
       ctx.fillStyle = "rgba(255,255,255,0.12)";
       ctx.fillRect(0, 520, 1280, 6);
-      [[430, 240], [800, 250]].forEach(([cx, cy]) => {
+      // 两轮车 1（左侧未戴头盔骑行者）
+      ctx.fillStyle = "rgba(148,163,184,0.22)";
+      ctx.fillRect(280, 390, 220, 130);
+      // 两轮车 2（中间戴头盔骑行者）
+      ctx.fillRect(620, 390, 220, 130);
+      // 骑行者 1（未戴头盔）、骑行者 2（戴头盔）、路人（右侧无车未戴头盔）
+      [[390, 260], [730, 260], [1060, 265]].forEach(([cx, cy]) => {
         ctx.fillStyle = "rgba(226,232,240,0.22)";
         ctx.beginPath();
-        ctx.ellipse(cx, cy + 165, 50, 96, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy + 125, 42, 84, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.beginPath();
-        ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+        ctx.arc(cx, cy, 30, 0, Math.PI * 2);
         ctx.fill();
       });
     }
@@ -796,13 +879,39 @@
         ]
       };
     }
+    const riderDet = {
+      class_id: 1,
+      class_name: "no_helmet",
+      confidence: 0.864,
+      bbox_xyxy: [352, 222, 428, 298],
+      level: "P2",
+      ...(state.verify ? { verified: true, on_vehicle: true, vehicle_bbox: [280, 390, 500, 520] } : {})
+    };
+    const helmetDet = { class_id: 0, class_name: "helmet", confidence: 0.912, bbox_xyxy: [692, 222, 768, 298], level: "INFO" };
+    const pedDet = { class_id: 1, class_name: "no_helmet", confidence: 0.798, bbox_xyxy: [1022, 227, 1098, 303], level: "P2" };
+    const dets = state.verify ? [riderDet, helmetDet] : [riderDet, helmetDet, pedDet];
+    const alerts = [
+      {
+        level: "P2",
+        type: "no_helmet_detected",
+        confidence: 0.864,
+        description: state.verify
+          ? "检测到骑行者未佩戴安全头盔（已关联两轮车骑行区 · 样例）"
+          : "检测到骑行者未佩戴头盔（样例）"
+      }
+    ];
+    if (!state.verify) {
+      alerts.push({
+        level: "P2",
+        type: "no_helmet_detected",
+        confidence: 0.798,
+        description: "检测到疑似未佩戴头盔（步行路人误报 · 开启二级复核可过滤）"
+      });
+    }
     return {
       code: 200, message: "success", mock_mode: true, scene, model_file: "weights/scene_c_best.pt", imgsz: 960, inference_ms: 14.2, fps_estimate: 70.4,
-      detections: [
-        { class_id: 1, class_name: "no_helmet", confidence: 0.864, bbox_xyxy: [388, 198, 472, 282], level: "P2" },
-        { class_id: 0, class_name: "helmet", confidence: 0.912, bbox_xyxy: [758, 208, 842, 292], level: "INFO" }
-      ],
-      alerts: [{ level: "P2", type: "no_helmet_detected", confidence: 0.864, description: "检测到骑行者未佩戴头盔（样例）" }]
+      detections: dets,
+      alerts
     };
   }
 
@@ -880,6 +989,18 @@
 
   dom.btnStartCam.addEventListener("click", startCamera);
   dom.btnStopCam.addEventListener("click", stopCamera);
+  dom.btnSnapPhoto.addEventListener("click", () => dom.cameraCaptureInput.click());
+  dom.cameraCaptureInput.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      loadImageFile(file);
+      e.target.value = "";
+    }
+  });
+  dom.btnSwitchHttps.addEventListener("click", () => {
+    const url = getHttpsUrl();
+    if (url) window.location.href = url;
+  });
 
   dom.btnEmptyUpload.addEventListener("click", () => {
     if (state.mode === "video") dom.videoInput.click();

@@ -1,244 +1,271 @@
-"""Train and evaluate the five YOLO models on one fixed benchmark dataset.
+"""五代 YOLO 公平横向评测训练与测试集评估（控制变量 · GPU 640px）。
 
-所有 5 个模型共享同一份 bench_data.yaml、seed=42、imgsz 与 epochs；
-默认配置严格对齐执行手册：epochs=50, imgsz=640, seed=42, device=0。
-6GB 显存机器可按 README 提示显式传入更小的 --batch / --workers 0。
+在完全相同的 datasets/scene_a（1,280 train / 160 val / 160 test）、seed=42、
+imgsz=640、epochs=30、batch=12、amp=True 条件下，依次训练并评测：
+  1. yolov5su (V5s)   — 经典 Anchor-Free 现代基准
+  2. yolov10s (V10s)  — 端到端 NMS-Free 代表
+  3. yolo12s  (V12s)  — Area Attention 代表（自动关闭 FlashAttention 回退 SDPA）
+  4. yolo26n  (V26n)  — 极致轻量化边缘版
+  5. yolo26s  (V26s)  — 高精度与速度平衡主力版
+
+结果逐模型增量写入 members/m5_bench/report/benchmark.{json,csv}。
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import gc
 import json
 import os
 import platform
-import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-# 必须在 import torch / ultralytics 之前设置：Tesla V100 (sm_70) 不支持 FlashAttention-2
+# 必须在 import torch / ultralytics 之前设置：兼容 Tesla V100 (Volta sm_70)
 os.environ.setdefault("TORCH_BACKENDS_CUDA_ENABLE_FLASH_SDP", "0")
 os.environ.setdefault("ULTRALYTICS_FLASH_ATTN", "0")
 
+import torch
+
+if hasattr(torch.backends.cuda, "enable_flash_sdp"):
+    torch.backends.cuda.enable_flash_sdp(False)
+if hasattr(torch.backends.cuda, "enable_mem_efficient_sdp"):
+    torch.backends.cuda.enable_mem_efficient_sdp(True)
+if hasattr(torch.backends.cuda, "enable_math_sdp"):
+    torch.backends.cuda.enable_math_sdp(True)
+
+import yaml
+from ultralytics import YOLO
+
 ROOT = Path(__file__).resolve().parents[2]
 MODULE = Path(__file__).resolve().parent
-sys.path.insert(0, str(MODULE))
+REPORT_DIR = MODULE / "report"
+RESULT_DIR = ROOT / "results" / "m5"
+PRETRAINED_DIR = RESULT_DIR / "pretrained"
 
-REPORT_DIR = ROOT / "results" / "m5"
-
-# (model_name, pretrained_file, tag, default_batch, nms_free)
+# (model_name, pretrained_filename, tag, nms_free)
 MODELS = [
-    ("yolov5su", "yolov5su.pt", "V5s", 32, False),
-    ("yolov10s", "yolov10s.pt", "V10s", 32, True),
-    ("yolo12s", "yolo12s.pt", "V12s", 16, False),
-    ("yolo26n", "yolo26n.pt", "V26n", 32, "optional"),
-    ("yolo26s", "yolo26s.pt", "V26s", 32, "optional"),
+    ("yolov5su", "yolov5su.pt", "V5s", "否"),
+    ("yolov10s", "yolov10s.pt", "V10s", "是（端到端）"),
+    ("yolo12s", "yolo12s.pt", "V12s", "否（Attention）"),
+    ("yolo26n", "yolo26n.pt", "V26n", "可选"),
+    ("yolo26s", "yolo26s.pt", "V26s", "可选"),
 ]
 MODEL_NAMES = [m[0] for m in MODELS]
 
-# 与 export_and_bench.py 共用同一套字段，避免两个脚本互相覆盖丢字段
 FIELDS = [
-    "model", "tag", "params_m", "gflops", "map50", "map50_95",
-    "pytorch_fps", "onnx_fps", "pt_mean_ms", "onnx_mean_ms",
-    "pt_p95_ms", "onnx_p95_ms", "pt_size_mb", "onnx_size_mb", "speedup",
-    "nms_free", "status", "weight_path", "onnx_path", "hardware",
-    "tested_at", "imgsz", "epochs", "dataset", "mode", "precision", "error", "onnx_provider",
+    "model", "tag", "params_m", "gflops",
+    "map50", "map50_95", "precision", "recall",
+    "ebike_ap50", "bicycle_ap50",
+    "pt_mean_ms", "pt_p95_ms", "pytorch_fps",
+    "onnx_mean_ms", "onnx_p95_ms", "onnx_fps",
+    "pt_size_mb", "onnx_size_mb", "speedup",
+    "train_min", "nms_free", "precision_mode", "onnx_provider",
+    "hardware", "imgsz", "epochs", "batch", "dataset", "mode",
+    "status", "weight_path", "onnx_path", "tested_at", "error",
 ]
 
 
-def yaml_data(path: Path) -> dict[str, Any]:
-    try:
-        import yaml
-    except ImportError as exc:
-        raise RuntimeError("PyYAML is required; install the requirements first.") from exc
-    with path.open("r", encoding="utf-8") as stream:
-        data = yaml.safe_load(stream) or {}
-    dataset_root = Path(data.get("path", "."))
-    if not dataset_root.is_absolute():
-        dataset_root = ROOT / dataset_root
-    for key in ("train", "val", "test"):
-        split = data.get(key)
-        if not split:
-            raise ValueError(f"Dataset config is missing '{key}'.")
-        split_path = Path(split)
-        if not split_path.is_absolute():
-            split_path = dataset_root / split_path
-        if not split_path.exists():
-            raise FileNotFoundError(f"Dataset split '{key}' does not exist: {split_path}")
-    names = data.get("names")
-    if not names or (isinstance(names, list) and names == ["object"]):
-        raise ValueError("Replace the template class names in bench_data.yaml with the dataset's real names.")
-    return data
-
-
-def hardware_name(torch: Any) -> str:
-    if torch.cuda.is_available():
-        return torch.cuda.get_device_name(0)
+def hardware_name(device: str) -> str:
+    if str(device).lower() != "cpu" and torch.cuda.is_available():
+        return torch.cuda.get_device_name(int(str(device).split(",")[0]))
     return f"CPU · {platform.processor() or platform.machine()}"
 
 
-def model_stats(yolo: Any) -> tuple[float | None, float | None]:
-    """返回 (Params M, GFLOPs@640)。Ultralytics 8.4 的 info(verbose=False) 返回 None，
-    需要 verbose=True 才能拿到 (layers, params, grads, GFLOPs) 元组。"""
+def model_stats(yolo: YOLO, imgsz: int) -> tuple[float | None, float | None]:
     model = getattr(yolo, "model", None)
     if model is None:
         return None, None
     params = gflops = None
     try:
-        info = model.info(detailed=False, verbose=True, imgsz=640)
-    except Exception:  # noqa: BLE001
-        info = None
-    if isinstance(info, (list, tuple)) and len(info) >= 4:
-        try:
+        info = model.info(detailed=False, verbose=False, imgsz=imgsz)
+        if not (isinstance(info, (list, tuple)) and len(info) >= 4):
+            info = model.info(detailed=False, verbose=True, imgsz=imgsz)
+        if isinstance(info, (list, tuple)) and len(info) >= 4:
             params = float(info[1]) / 1_000_000
             gflops = float(info[3])
-        except (TypeError, ValueError):
-            params = gflops = None
+    except Exception:
+        pass
     if params is None:
         try:
             params = sum(p.numel() for p in model.parameters()) / 1_000_000
-        except Exception:  # noqa: BLE001
-            params = None
-    return (round(params, 4) if params is not None else None,
-            round(gflops, 4) if gflops is not None else None)
+        except Exception:
+            pass
+    return (
+        round(params, 4) if params is not None else None,
+        round(gflops, 4) if gflops is not None else None,
+    )
 
 
-def metric(metrics: Any, *paths: str) -> float | None:
-    current = metrics
-    try:
-        for key in paths:
-            current = getattr(current, key)
-        return round(float(current), 6)
-    except (AttributeError, TypeError, ValueError):
-        return None
+def save_rows(rows_by_model: dict[str, dict[str, Any]]) -> None:
+    REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    ordered = [rows_by_model[m] for m in MODEL_NAMES if m in rows_by_model]
+    ordered.extend(v for k, v in rows_by_model.items() if k not in MODEL_NAMES)
+    csv_path = REPORT_DIR / "benchmark.csv"
+    with csv_path.open("w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(ordered)
+    (REPORT_DIR / "benchmark.json").write_text(
+        json.dumps(ordered, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
 
 
 def load_existing() -> dict[str, dict[str, Any]]:
-    csv_path = REPORT_DIR / "benchmark.csv"
-    existing: dict[str, dict[str, Any]] = {}
-    if csv_path.exists():
-        with csv_path.open("r", encoding="utf-8-sig", newline="") as stream:
-            existing = {row["model"]: row for row in csv.DictReader(stream) if row.get("model")}
-    return existing
-
-
-def write_rows(rows: list[dict[str, Any]]) -> None:
-    REPORT_DIR.mkdir(parents=True, exist_ok=True)
-    csv_path = REPORT_DIR / "benchmark.csv"
-    existing = load_existing()
-    existing.update({row["model"]: row for row in rows})
-    ordered = [existing[name] for name in MODEL_NAMES if name in existing]
-    ordered.extend(row for name, row in existing.items() if name not in MODEL_NAMES)
-    with csv_path.open("w", encoding="utf-8-sig", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=FIELDS, extrasaction="ignore")
-        writer.writeheader()
-        writer.writerows(ordered)
-    (REPORT_DIR / "benchmark.json").write_text(json.dumps(ordered, ensure_ascii=False, indent=2), encoding="utf-8")
+    json_path = REPORT_DIR / "benchmark.json"
+    if not json_path.is_file():
+        return {}
+    try:
+        data = json.loads(json_path.read_text(encoding="utf-8"))
+        return {r["model"]: r for r in data if isinstance(r, dict) and r.get("model")}
+    except Exception:
+        return {}
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", default=str(MODULE / "bench_data.yaml"))
-    parser.add_argument("--epochs", type=int, default=50)
+    parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--imgsz", type=int, default=640)
-    parser.add_argument("--device", default="0", help="All five models use this same device; default: GPU 0.")
-    parser.add_argument("--workers", type=int, default=4)
-    parser.add_argument("--batch", type=int, default=None, help="覆盖每个模型的默认 batch（6GB 显存建议 8~16）")
-    parser.add_argument("--models", default=None, help="逗号分隔的模型子集，默认 5 个全部")
-    parser.add_argument("--skip-train", action="store_true", help="Evaluate existing best.pt weights only.")
+    parser.add_argument("--batch", type=int, default=12)
+    parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--device", default="0")
+    parser.add_argument("--models", default=None, help="逗号分隔的子集，例如 yolov5su,yolo26s")
+    parser.add_argument("--skip-existing", action="store_true", help="跳过已完成且存在 best.pt 的模型")
+    parser.add_argument("--eval-only", action="store_true", help="仅对已有 best.pt 做 test 集评测")
     args = parser.parse_args()
 
-    REPORT_DIR.mkdir(parents=True, exist_ok=True)
     data_path = Path(args.data).resolve()
-    yaml_data(data_path)
+    data_cfg = yaml.safe_load(data_path.read_text(encoding="utf-8"))
+    dataset_label = Path(data_cfg.get("path", "scene_a")).name
+    hw = hardware_name(args.device)
+    selected = (
+        {m.strip() for m in args.models.split(",") if m.strip()}
+        if args.models
+        else set(MODEL_NAMES)
+    )
 
-    # 判断口径：与手册默认配置（50 epochs / 640 / GPU）不一致时标为 smoke，避免和正式横评混淆
-    is_gpu_device = args.device.lower() != "cpu"
-    full_protocol = args.epochs == 50 and args.imgsz == 640 and is_gpu_device
-    run_mode = "full" if full_protocol else "smoke"
+    PRETRAINED_DIR.mkdir(parents=True, exist_ok=True)
+    RESULT_DIR.mkdir(parents=True, exist_ok=True)
+    REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
-    selected = MODELS
-    if args.models:
-        wanted = {x.strip().lower() for x in args.models.split(",") if x.strip()}
-        selected = [m for m in MODELS if m[0] in wanted or m[2].lower() in wanted]
-        if not selected:
-            parser.error(f"--models 未匹配到任何模型，可选：{MODEL_NAMES}")
+    rows_by_model = load_existing()
+    mode_tag = "gpu_full" if str(args.device).lower() != "cpu" else "cpu_smoke"
 
-    import torch
-    from ultralytics import YOLO
+    print(f"[m5_bench] 硬件={hw} | 数据集={dataset_label} | imgsz={args.imgsz} | epochs={args.epochs} | batch={args.batch} | seed={args.seed}", flush=True)
 
-    if is_gpu_device and not torch.cuda.is_available():
-        raise RuntimeError("CUDA is unavailable. Use an NVIDIA GPU environment or explicitly pass --device cpu.")
-    if is_gpu_device:
-        torch.cuda.set_device(int(args.device.split(",")[0]))
-    hardware = hardware_name(torch)
-    print(f"Benchmark device: {hardware}; data={data_path}; epochs={args.epochs}; imgsz={args.imgsz}; "
-          f"seed=42; mode={run_mode}", flush=True)
-    rows: list[dict[str, Any]] = []
+    for model_name, weight_file, tag, nms_free in MODELS:
+        if model_name not in selected:
+            continue
+        best_pt = RESULT_DIR / tag / "weights" / "best.pt"
+        if args.skip_existing and best_pt.is_file() and rows_by_model.get(model_name, {}).get("status") == "evaluated":
+            print(f"[SKIP] {model_name} ({tag}) 已评测且权重存在: {best_pt}", flush=True)
+            continue
 
-    for name, model_file, tag, default_batch, nms_free in selected:
-        weight = REPORT_DIR / tag / "weights" / "best.pt"
-        batch = args.batch if args.batch else default_batch
-        print(f"\n[{tag}] {name} — {'test existing weights' if args.skip_train else 'train then test'}", flush=True)
+        print(f"\n========== [{tag}] {model_name} ==========", flush=True)
+        row: dict[str, Any] = {
+            "model": model_name,
+            "tag": tag,
+            "nms_free": nms_free,
+            "hardware": hw,
+            "imgsz": args.imgsz,
+            "epochs": args.epochs,
+            "batch": args.batch,
+            "dataset": dataset_label,
+            "mode": mode_tag,
+            "tested_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "status": "failed",
+            "error": "",
+        }
         try:
-            if name == "yolo12s":
-                torch.backends.cuda.enable_flash_sdp(False)
-                torch.backends.cuda.enable_mem_efficient_sdp(True)
-                torch.backends.cuda.enable_math_sdp(True)
-            if not args.skip_train:
-                model = YOLO(model_file)
-                model.train(
-                    data=str(data_path), epochs=args.epochs, imgsz=args.imgsz, batch=batch,
-                    device=args.device, seed=42, workers=args.workers,
-                    project=str(REPORT_DIR), name=tag, exist_ok=True, verbose=True,
+            train_min = rows_by_model.get(model_name, {}).get("train_min")
+            if not args.eval_only:
+                pt_src = PRETRAINED_DIR / weight_file
+                yolo = YOLO(str(pt_src))
+                t0 = time.perf_counter()
+                yolo.train(
+                    data=str(data_path),
+                    epochs=args.epochs,
+                    imgsz=args.imgsz,
+                    batch=args.batch,
+                    device=args.device,
+                    workers=args.workers,
+                    seed=args.seed,
+                    deterministic=True,
+                    amp=True,
+                    close_mosaic=10,
+                    patience=args.epochs,
+                    project=str(RESULT_DIR),
+                    name=tag,
+                    exist_ok=True,
+                    verbose=False,
                 )
-            if not weight.is_file():
-                print(f"Skipped {name}: trained weight not found at {weight}", file=sys.stderr, flush=True)
-                rows.append({"model": name, "tag": tag, "nms_free": nms_free, "status": "missing_weight",
-                             "hardware": hardware, "imgsz": args.imgsz, "epochs": args.epochs,
-                             "dataset": data_path.name, "mode": run_mode})
-                continue
-            model = YOLO(str(weight))
-            params_m, gflops = model_stats(model)
-            result = model.val(
-                data=str(data_path), split="test", imgsz=args.imgsz, device=args.device,
-                project=str(REPORT_DIR), name=f"eval_{tag}", exist_ok=True,
-            )
-            row = {
-                "model": name, "tag": tag, "params_m": params_m, "gflops": gflops,
-                "map50": metric(result, "box", "map50"), "map50_95": metric(result, "box", "map"),
-                "nms_free": nms_free, "status": "evaluated",
-                "weight_path": str(weight.relative_to(ROOT)).replace("\\", "/"),
-                "hardware": hardware, "imgsz": args.imgsz, "epochs": args.epochs,
-                "dataset": data_path.name, "mode": run_mode,
-                "tested_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            }
-            # 合并旧记录里的测速字段，避免重新评测时把已测的 FPS 清空
-            old = load_existing().get(name, {})
-            for key in ("pytorch_fps", "onnx_fps", "pt_mean_ms", "onnx_mean_ms", "pt_p95_ms",
-                        "onnx_p95_ms", "pt_size_mb", "onnx_size_mb", "speedup", "onnx_path",
-                        "precision", "onnx_provider"):
-                if old.get(key) not in (None, "") and key not in row:
-                    row[key] = old[key]
-            rows.append(row)
-            print(f"{name}: mAP50={row['map50']} mAP50-95={row['map50_95']} params={params_m}M GFLOPs={gflops}",
-                  flush=True)
-        except Exception as exc:  # noqa: BLE001
-            print(f"[{tag}] {name} 运行失败: {exc}", file=sys.stderr, flush=True)
-            rows.append({"model": name, "tag": tag, "nms_free": nms_free, "status": "failed",
-                         "error": str(exc)[:500], "hardware": hardware, "imgsz": args.imgsz,
-                         "epochs": args.epochs, "dataset": data_path.name, "mode": run_mode})
-        write_rows(rows)
+                train_min = round((time.perf_counter() - t0) / 60.0, 2)
+                del yolo
+                gc.collect()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
 
-    write_rows(rows)
-    (REPORT_DIR / "run_meta.json").write_text(json.dumps({
-        "device": args.device, "hardware": hardware, "epochs": args.epochs, "imgsz": args.imgsz,
-        "workers": args.workers, "batch_override": args.batch, "seed": 42, "mode": run_mode,
-        "data": str(data_path), "tested_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-    }, ensure_ascii=False, indent=2), encoding="utf-8")
-    ok = all(row.get("status") == "evaluated" for row in rows)
-    return 0 if ok else 2
+            if not best_pt.is_file():
+                raise FileNotFoundError(f"未找到训练输出权重: {best_pt}")
+
+            eval_yolo = YOLO(str(best_pt))
+            params_m, gflops = model_stats(eval_yolo, 640)
+            metrics = eval_yolo.val(
+                data=str(data_path),
+                split="test",
+                imgsz=args.imgsz,
+                batch=args.batch,
+                workers=args.workers,
+                device=args.device,
+                plots=False,
+                verbose=False,
+            )
+
+            box = metrics.box
+            ap50_per_cls = list(getattr(box, "ap50", []))
+            ebike_ap50 = round(float(ap50_per_cls[0]), 6) if len(ap50_per_cls) > 0 else None
+            bicycle_ap50 = round(float(ap50_per_cls[1]), 6) if len(ap50_per_cls) > 1 else None
+
+            row.update({
+                "params_m": params_m,
+                "gflops": gflops,
+                "map50": round(float(box.map50), 6),
+                "map50_95": round(float(box.map), 6),
+                "precision": round(float(box.mp), 6),
+                "recall": round(float(box.mr), 6),
+                "ebike_ap50": ebike_ap50,
+                "bicycle_ap50": bicycle_ap50,
+                "pt_size_mb": round(best_pt.stat().st_size / (1024 ** 2), 3),
+                "train_min": train_min,
+                "status": "evaluated",
+                "weight_path": best_pt.resolve().as_posix(),
+            })
+            print(
+                f"[OK {tag}] Params={params_m}M | GFLOPs={gflops} | "
+                f"mAP@0.5={row['map50']*100:.2f}% | mAP@0.5:0.95={row['map50_95']*100:.2f}% | "
+                f"ebike_AP50={(ebike_ap50 or 0)*100:.2f}% | train={train_min} min",
+                flush=True,
+            )
+            del eval_yolo
+        except Exception as exc:
+            row["error"] = f"{type(exc).__name__}: {exc}"
+            print(f"[FAIL {tag}] {row['error']}", flush=True)
+        finally:
+            rows_by_model[model_name] = row
+            save_rows(rows_by_model)
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+    ok_cnt = sum(1 for m in MODEL_NAMES if rows_by_model.get(m, {}).get("status") == "evaluated")
+    print(f"\n[m5_bench] 完成：{ok_cnt}/{len(MODEL_NAMES)} 模型已评测 -> {REPORT_DIR / 'benchmark.json'}", flush=True)
+    return 0 if ok_cnt == len(MODEL_NAMES) else 1
 
 
 if __name__ == "__main__":

@@ -1,0 +1,141 @@
+{
+  "run_name": "C4_allweather_plus",
+  "train_min": 24.56,
+  "size_mb": 19.38,
+  "data_stats": {
+    "scene_c_intact": 1618,
+    "oversampled_no_helmet": 300,
+    "oversample_min_nh_boxes": 2,
+    "deboniz_closeup": 98,
+    "deboniz_cls_counts": {
+      "0": 77,
+      "1": 137,
+      "2": 108
+    },
+    "train_night": 647,
+    "total_train_entries": 2663
+  },
+  "orig_day": {
+    "tag": "C4_orig_day",
+    "imgsz": 960,
+    "map50": 0.8832,
+    "map50_95": 0.5535,
+    "precision": 0.8668,
+    "recall": 0.8196,
+    "helmet_ap50": 0.912,
+    "no_helmet_ap50": 0.7728,
+    "two_wheeler_ap50": 0.9648,
+    "helmet_r": 0.8653,
+    "no_helmet_r": 0.6705,
+    "two_wheeler_r": 0.9229,
+    "infer_ms": 12.11
+  },
+  "dark_raw": {
+    "tag": "C4_dark_raw",
+    "imgsz": 960,
+    "map50": 0.8289,
+    "map50_95": 0.5187,
+    "precision": 0.7937,
+    "recall": 0.8074,
+    "helmet_ap50": 0.8908,
+    "no_helmet_ap50": 0.635,
+    "two_wheeler_ap50": 0.9609,
+    "helmet_r": 0.8692,
+    "no_helmet_r": 0.6193,
+    "two_wheeler_r": 0.9337,
+    "infer_ms": 12.31
+  },
+  "dark_enh": {
+    "tag": "C4_dark_enh",
+    "imgsz": 960,
+    "map50": 0.8517,
+    "map50_95": 0.526,
+    "precision": 0.8006,
+    "recall": 0.8423,
+    "helmet_ap50": 0.9056,
+    "no_helmet_ap50": 0.6859,
+    "two_wheeler_ap50": 0.9635,
+    "helmet_r": 0.9053,
+    "no_helmet_r": 0.6763,
+    "two_wheeler_r": 0.9453,
+    "infer_ms": 12.29
+  },
+  "no_helmet_operating_orig_test": {
+    "conf_0.25": {
+      "img_hit": 73,
+      "img_total": 86,
+      "img_recall": 0.8488,
+      "box_hit": 131,
+      "box_total": 176,
+      "box_recall_iou045": 0.7443
+    },
+    "conf_0.35": {
+      "img_hit": 70,
+      "img_total": 86,
+      "img_recall": 0.814,
+      "box_hit": 125,
+      "box_total": 176,
+      "box_recall_iou045": 0.7102
+    }
+  },
+  "demos": {
+    "demo_riding_ped_filter.jpg": {
+      "low_light": false,
+      "helmet": 0,
+      "no_helmet_raw": 2,
+      "verify_kept": 1,
+      "veh": 7,
+      "nh_confs": [
+        0.775,
+        0.747
+      ]
+    },
+    "demo_riding_multi.jpg": {
+      "low_light": false,
+      "helmet": 3,
+      "no_helmet_raw": 6,
+      "verify_kept": 6,
+      "veh": 9,
+      "nh_confs": [
+        0.755,
+        0.716,
+        0.715,
+        0.658,
+        0.505,
+        0.488
+      ]
+    },
+    "demo_riding_night.jpg": {
+      "low_light": true,
+      "helmet": 8,
+      "no_helmet_raw": 2,
+      "verify_kept": 2,
+      "veh": 20,
+      "nh_confs": [
+        0.729,
+        0.607
+      ]
+    },
+    "double_ebike.jpg": {
+      "low_light": false,
+      "helmet": 0,
+      "no_helmet_raw": 1,
+      "verify_kept": 1,
+      "veh": 2,
+      "nh_confs": [
+        0.744
+      ]
+    }
+  },
+  "gate": {
+    "orig_day_map50>=0.875": true,
+    "orig_day_nh_ap50>=0.755": true,
+    "dark_enh_map50>=0.840": true,
+    "ped_filter_raw>=2_kept==1": true,
+    "multi_kept>=5": true,
+    "night_helmet_plus_nh_kept>=8": true,
+    "double_ebike_kept>=1": true,
+    "size_mb<20.0": true
+  },
+  "promoted": true
+}

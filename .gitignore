@@ -20,6 +20,10 @@ Thumbs.db
 # Flask 运行时临时上传/输出视频
 demo_videos/in_*.mp4
 demo_videos/out_*.mp4
+demo_videos/out_*.webm
+
+# 本地自动生成的局域网 HTTPS 自签名证书
+certs/
 
 # 根目录自动下载的官方预训练权重（放行 weights/ 下的交付权重）
 yolo*.pt
