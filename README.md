@@ -19,6 +19,7 @@
   <a href="#-文档与实验报告">文档索引</a> ·
   <a href="#-快速开始">快速开始</a> ·
   <a href="#-模型库与性能基准">模型基准</a> ·
+  <a href="#-公开数据集与获取地址">数据集地址</a> ·
   <a href="#-核心机制">核心机制</a> ·
   <a href="#-统一接口与-4-场景标签契约">API 契约</a> ·
   <a href="#-演示素材一览">演示素材</a> ·
@@ -287,6 +288,18 @@ print(rv.json()["output_video_url"], "avg_fps:", rv.json()["avg_fps"])
 
 ---
 
+## <div align="center">📦 公开数据集与获取地址</div>
+
+**远端仓库不存放原始数据集与训练中间产物**（已由 `.gitignore` 排除 `datasets/`、`results/`、`runs/`）。克隆仓库后可直接使用 [`weights/`](weights/) 下 `< 20 MB` 的交付权重运行推理；如需从零重新训练，请按以下公开地址获取数据集并运行对应脚本重建：
+
+| 适用场景 / 模块 | 公开数据源地址 | 本地构建 / 切分脚本 |
+| :--- | :--- | :--- |
+| **场景 A（电梯入梯）**<br>场景 Night / M5 五代横评 | Ultralytics Platform [`kingfisher-panther/electric-bicycle-entering-elevator`](https://platform.ultralytics.com/kingfisher-panther/datasets/electric-bicycle-entering-elevator)（CC-BY-4.0） | `python members/m1_elevator/download_scene_a.py` → `python members/m1_elevator/prepare_scene_a.py`；夜间集：`python members/m6_deploy/make_night.py` |
+| **场景 B（明火烟雾消防）**<br>M4 二级复核 ROI | D-Fire Parquet：HuggingFace [`badsaarow/d-fire`](https://huggingface.co/datasets/badsaarow/d-fire)（国内镜像 [`hf-mirror.com/datasets/badsaarow/d-fire`](https://hf-mirror.com/datasets/badsaarow/d-fire)，取 `train-00004~00008-of-00009.parquet`）；原源 Kaggle [`sayedgamal99/smoke-fire-detection-yolo`](https://www.kaggle.com/datasets/sayedgamal99/smoke-fire-detection-yolo) / GitHub [`gaiasd/DFireDataset`](https://github.com/gaiasd/DFireDataset) | `python members/m3_fire/prepare_scene_b_v3.py`；二级复核 ROI 裁剪：`python members/m4_verify/crop_roi_init.py` |
+| **场景 C（骑行头盔全天候）** | 基础集 `helmetdataset`（`helmet / without_helmet / two_wheeler` 三类 2,000 张 VOC/YOLO 公开集，可在 [Roboflow Universe](https://universe.roboflow.com/) / [Kaggle](https://www.kaggle.com/) 获取）+ 近景清晰骑行者补强 HuggingFace [`DeBoniz/helmet-detection-dataset`](https://huggingface.co/datasets/DeBoniz/helmet-detection-dataset)（国内镜像 [`hf-mirror.com/datasets/DeBoniz/helmet-detection-dataset`](https://hf-mirror.com/datasets/DeBoniz/helmet-detection-dataset)） | VOC 转 YOLO [`members/m2_helmet/dataYOLO.py`](members/m2_helmet/dataYOLO.py) / 切分 [`members/m2_helmet/prepare_scene_c.py`](members/m2_helmet/prepare_scene_c.py)；夜间合成复用 `members/m6_deploy/make_night.py` |
+
+---
+
 ## <div align="center">🔌 统一接口与 4 场景标签契约</div>
 
 **默认服务地址**：`http://127.0.0.1:5000`（局域网访问请替换为启动日志打印的本机局域网 IP）。
@@ -414,7 +427,7 @@ ridesense/
 | **本地训练 / 联调 GPU** | NVIDIA GeForce RTX 3060 Laptop GPU（6 GB VRAM） |
 | **云端推荐算力** | 百度飞桨 AI Studio Tesla V100（16 / 32 GB，`sm_70`） |
 | **软件栈** | Python `3.11.18` · PyTorch `2.16.0+cu134` · Ultralytics `8.4.253` · Flask `3.1.3` · `onnxruntime-gpu 1.32.0` |
-| **开源数据集致谢** | `kingfisher-panther/electric-bicycle-entering-elevator`（CC-BY-4.0）· D-Fire（`sayedgamal99/smoke-fire-detection-yolo`）· `helmetdataset` |
+| **开源数据集致谢** | [`kingfisher-panther/electric-bicycle-entering-elevator`](https://platform.ultralytics.com/kingfisher-panther/datasets/electric-bicycle-entering-elevator)（CC-BY-4.0）· D-Fire（[`badsaarow/d-fire`](https://huggingface.co/datasets/badsaarow/d-fire) / [`sayedgamal99/smoke-fire-detection-yolo`](https://www.kaggle.com/datasets/sayedgamal99/smoke-fire-detection-yolo) / [`gaiasd/DFireDataset`](https://github.com/gaiasd/DFireDataset)）· `helmetdataset` · [`DeBoniz/helmet-detection-dataset`](https://huggingface.co/datasets/DeBoniz/helmet-detection-dataset) |
 | **核心依赖致谢** | [Ultralytics](https://github.com/ultralytics/ultralytics) · [PyTorch](https://pytorch.org/) · [Flask](https://flask.palletsprojects.com/) · [OpenCV](https://opencv.org/) · [ONNX Runtime](https://onnxruntime.ai/) |
 
 本项目基于 **[MIT License](LICENSE)** 开源。如果 RideSense 对你的课程设计或项目部署有帮助，欢迎点亮右上角 **Star ⭐**！

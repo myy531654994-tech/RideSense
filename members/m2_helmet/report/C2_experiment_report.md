@@ -13,7 +13,7 @@
 | :--- | :--- |
 | **GPU** | NVIDIA GeForce RTX 3060 Laptop GPU（6 GB VRAM） |
 | **运行环境** | Conda `ridesense`（Python `3.11.18`）/ `torch 2.16.0+cu134` / `ultralytics 8.4.253` |
-| **数据集** | 从 `origin/feat/m2-helmet` 提取完整 2,000 张 `helmetdataset` 并重建标准 YOLO 目录 `datasets/scene_c/` |
+| **数据集** | 基于公开 2,000 张 `helmetdataset`（详见根目录 README 数据集地址）重建标准 YOLO 目录 `datasets/scene_c/` |
 
 | 切分集 | 图片数 | 缺失 | `helmet (0)` 框数 | `no_helmet (1)` 框数 | `two_wheeler (2)` 框数 |
 | :---: | :---: | :---: | :---: | :---: | :---: |
