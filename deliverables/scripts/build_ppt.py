@@ -33,8 +33,6 @@ C_SOFT_GREEN = RGBColor(240, 253, 244)
 
 FONT_CN = "Microsoft YaHei"
 REPO_URL = "https://gitee.com/my531654994/ridesense"
-DEMO_HTTP = "http://10.211.241.8:5000"
-DEMO_HTTPS = "https://10.211.241.8:5443"
 
 
 def new_prs():
@@ -214,8 +212,8 @@ def build():
     add_text(s1, 0.85, 4.90, 5.45, 1.72,
              "战队成员：马毓悦 · 刘晟言 · 荆创鑫 · 张栗豆 · 安国栋 · 蔡阳\n"
              f"代码仓库（Gitee）：{REPO_URL}\n"
-             f"演示入口（HTTP）：{DEMO_HTTP}（本机 127.0.0.1:5000）\n"
-             f"摄像头入口（HTTPS）：{DEMO_HTTPS}（自动自签名证书）",
+             "一键启动：python server.py（自动启用双端口 HTTP + HTTPS）\n"
+             "局域网摄像头：HTTPS 自动自签名证书 + 前端拍照检测兜底",
              size=11.0, color=RGBColor(226, 232, 240), valign=MSO_ANCHOR.MIDDLE)
 
     add_rect(s1, 6.85, 1.15, 5.95, 5.05, C_DARK, C_BLUE, 1.5, rounded=True)
@@ -265,7 +263,7 @@ def build():
 
     add_rect(s2, 0.55, 6.24, 12.23, 0.68, C_WHITE, C_TEAL, 1.0, rounded=True)
     add_text(s2, 0.78, 6.32, 11.77, 0.52,
-             f"在线体验入口（ip:port）：控制台 HTTP {DEMO_HTTP}   |   局域网实时摄像头 HTTPS {DEMO_HTTPS}   |   健康检查 /api/health",
+             "部署方式：启动 python server.py 自动打印本机与局域网 HTTP 控制台及 HTTPS 实时摄像头地址   |   健康检查 /api/health",
              size=11.5, bold=True, color=C_TEAL, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
 
     # =========================================================================
@@ -303,12 +301,12 @@ def build():
     # P4: Architecture & Live Entry (ip:port)
     # =========================================================================
     s4 = prs.slides.add_slide(blank)
-    add_header(s4, "系统架构与演示入口：技术 × 业务闭环（ip:port）", "架构与入口", 4)
+    add_header(s4, "系统架构与部署方案：技术 × 业务闭环", "系统架构", 4)
     add_img_fit(s4, CHARTS / "08_system_architecture_pipeline.png", 0.55, 0.88, 12.23, 4.78)
     add_rect(s4, 0.55, 5.76, 12.23, 1.20, C_WHITE, C_BLUE, 1.0, rounded=True)
     add_text(s4, 0.78, 5.86, 11.77, 1.00,
-             "在线演示地址（ip:port，启动命令：python server.py，默认监听 0.0.0.0 双端口）：\n"
-             f"• HTTP 控制台：{DEMO_HTTP}（本机 http://127.0.0.1:5000）   |   HTTPS 实时摄像头：{DEMO_HTTPS}（自动自签名证书，含局域网 IP SAN）\n"
+             "一键部署与多端访问（启动命令：python server.py，默认双端口）：\n"
+             "• 双端口服务：HTTP 控制台（:5000）+ 自动自签名 HTTPS 实时摄像头（:5443，含本机与局域网 IP SAN），启动时终端自动打印访问地址\n"
              "• 摄像头兼容：首次打开 HTTPS 点「高级 → 继续前往」；前端内置一键「切换 HTTPS 开镜头」与 HTTP 可用「拍照检测」兜底\n"
              "• 架构亮点：单份显存统一托管 · auto/real/mock 运行模式解耦 · 私网段白名单与精确 CORS · .pt/.onnx 自动切换",
              size=10.8, color=C_DARK, valign=MSO_ANCHOR.MIDDLE)
@@ -538,9 +536,9 @@ def build():
     add_text(s16, 2.05, 4.26, 9.23, 1.78,
              f"Gitee 仓库地址：{REPO_URL}\n"
              "一键启动：pip install -r requirements.txt  &&  python server.py\n"
-             f"控制台 HTTP（ip:port）：{DEMO_HTTP}（本机 http://127.0.0.1:5000）\n"
-             f"局域网摄像头 HTTPS（ip:port）：{DEMO_HTTPS}（首次打开点「高级 → 继续前往」）",
-             size=13.0, color=RGBColor(226, 232, 240), align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+             "启动后终端自动打印本机与局域网 HTTP 控制台（:5000）及 HTTPS 摄像头（:5443）地址\n"
+             "首次打开局域网 HTTPS 点「高级 → 继续前往」即可授权实时摄像头",
+             size=12.6, color=RGBColor(226, 232, 240), align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
 
     OUT_PPT.parent.mkdir(parents=True, exist_ok=True)
     prs.save(str(OUT_PPT))
