@@ -11,7 +11,7 @@ from pptx.enum.shapes import MSO_SHAPE
 
 ROOT = Path(__file__).resolve().parents[2]
 CHARTS = ROOT / "deliverables" / "charts"
-OUT_PPT = ROOT / "deliverables" / "RideSense_答辩演示.pptx"
+OUT_PPT = ROOT / "deliverables" / "RideSense.pptx"
 
 # Palette
 C_NAVY = RGBColor(15, 23, 42)        # #0F172A
@@ -315,12 +315,12 @@ def build():
     # P5: Optimization Strategy & Model Selection (1) - 安国栋
     # =========================================================================
     s5 = prs.slides.add_slide(blank)
-    add_header(s5, "优化策略（一）：RTX 3060 五代 YOLO 横评与加速（安国栋）", "优化与选型", 5)
+    add_header(s5, "优化策略（一）：RTX 3060 五代 YOLO 横评与加速", "优化与选型", 5)
     add_img_fit(s5, CHARTS / "01_why_yolo26_benchmark.png", 0.50, 0.88, 12.33, 4.70)
     add_rect(s5, 0.55, 5.70, 12.23, 1.28, C_SOFT_BLUE, C_BLUE, 0.9, rounded=True)
     add_bullets(s5, 0.72, 5.78, 11.9, 1.15, [
         ("公平同口径基准", "RTX 3060 Laptop 6 GB · datasets/scene_a (1,280/160/160) · 640px · 30 epochs · seed=42 · ONNX FP16 CUDAExecutionProvider。"),
-        ("YOLO26 定位精度领跑", "YOLO26n (mAP@0.5=93.52%, mAP@50-95=72.82%, 139.4 FPS, 1.50×) 与 YOLO26s (P=94.07% 全场第一, 71.04%, 122.7 FPS) 包揽定位前二。"),
+        ("YOLO26 定位与抗误报胜出（全面优于 YOLOv5s）", "YOLO26s 严苛定位 mAP@50-95=71.04%（较 YOLOv5s 68.89% 高 +2.15%）、Precision=94.07% 全场第一（+1.99%）、计算量更低（22.74 vs 24.04 GFLOPs）；26n 达 72.82% / 139.4 FPS。"),
         ("全员超 30 FPS 实时线", "4 个生产权重 FP16 ONNX 实测：elevator 106.5 / night 81.8 / fire 81.5 / riding(960px) 51.5 FPS（待机低频起步仍远超实时线）。"),
     ], size=10.8, space_after=3)
 
@@ -328,13 +328,14 @@ def build():
     # P6: Optimization Strategy & Model Selection (2) - Pareto Dual Panel
     # =========================================================================
     s6 = prs.slides.add_slide(blank)
-    add_header(s6, "优化策略（二）：帕累托前沿与 n/s 分级用模（安国栋）", "优化与选型", 6)
-    add_img_fit(s6, ROOT / "members/m5_bench/report/ppt_model_selection.png", 0.50, 0.92, 12.33, 4.82)
-    add_rect(s6, 0.55, 5.84, 12.23, 1.14, C_WHITE, C_TEAL, 1.0, rounded=True)
-    add_bullets(s6, 0.72, 5.93, 11.9, 0.98, [
-        ("为什么主力检测选 YOLO26s 而非 26n", "GPU 上延迟仅差 0.98 ms (8.15 vs 7.17 ms)，但 26s 精确率全场第一 (94.07%)，且在复杂消防场景将 mAP 从 49.4% 拉升至 77.5%、误报压至 1/80。"),
-        ("n / s 分级最经济", "4 大主力检测用 YOLO26s (19.35~19.38 MB)；二级复核分类 (26n-cls, 3.04 MB)、双载姿态 (26n-pose, 7.51 MB) 与边缘交付 (bench_v26n_fp16, 4.76 MB) 用 YOLO26n。"),
-    ], size=11.0, space_after=4)
+    add_header(s6, "优化策略（二）：帕累托前沿与 n/s 分级用模", "优化与选型", 6)
+    add_img_fit(s6, ROOT / "members/m5_bench/report/ppt_model_selection.png", 0.50, 0.86, 12.33, 4.70)
+    add_rect(s6, 0.55, 5.62, 12.23, 1.40, C_WHITE, C_TEAL, 1.0, rounded=True)
+    add_bullets(s6, 0.72, 5.70, 11.9, 1.26, [
+        ("为什么优于 YOLOv5s", "宽松 mAP@0.5 仅差 0.66%（均超 122 FPS，远超实时线），但 YOLO26s 严苛定位 mAP@50-95 高 +2.15%（71.04% vs 68.89%）、Precision 高 +1.99%（94.07% 第一）、Recall 高 +0.55%、计算量更低（22.74 vs 24.04 GFLOPs），且支持可选 NMS-Free 与 detect/cls/pose 同族统一。"),
+        ("为什么主力检测选 YOLO26s 而非 26n", "GPU 仅差 0.98 ms（8.15 vs 7.17 ms），但 26s 在复杂消防场景将 mAP 从 49.4% 拉升至 77.5%、纯负误报从 29/80 压至 1/80。"),
+        ("n / s 分级最经济", "4 大主力检测用 YOLO26s（<20 MB）；二级复核（26n-cls, 3.04 MB）、双载姿态（26n-pose, 7.51 MB）与边缘交付（4.76 MB）用 YOLO26n。"),
+    ], size=10.3, space_after=3)
 
     # =========================================================================
     # P7: Datasets & Analysis
@@ -378,7 +379,7 @@ def build():
     # P8: Scene A - 马毓悦
     # =========================================================================
     s8 = prs.slides.add_slide(blank)
-    add_header(s8, "场景 A（电梯入梯违停）：A1 vs A2 压测结果（马毓悦）", "项目成果", 8)
+    add_header(s8, "场景 A（电梯入梯违停）：A1 vs A2 压测结果", "项目成果", 8)
     add_img_fit(s8, CHARTS / "03_scene_a_stress_test.png", 0.50, 0.90, 12.33, 4.55)
     add_kpi_card(s8, 0.55, 5.62, 2.90, 1.25, "92.38%", "独立 test mAP@0.5", "超 88% 验收线 (+4.38%)", C_BLUE)
     add_kpi_card(s8, 3.65, 5.62, 2.90, 1.25, "0 误判", "bicycle → ebike", "59 辆普通自行车零误报", C_GREEN)
@@ -389,7 +390,7 @@ def build():
     # P9: Scene B - 荆创鑫
     # =========================================================================
     s9 = prs.slides.add_slide(blank)
-    add_header(s9, "场景 B（明火烟雾消防）：无泄漏重训与抑误报（荆创鑫）", "项目成果", 9)
+    add_header(s9, "场景 B（明火烟雾消防）：无泄漏重训与抑误报", "项目成果", 9)
     add_img_fit(s9, CHARTS / "04_scene_b_fire_upgrade.png", 0.50, 0.88, 12.33, 4.68)
     add_rect(s9, 0.55, 5.68, 12.23, 1.28, C_SOFT_ORANGE, C_ORANGE, 0.9, rounded=True)
     add_bullets(s9, 0.72, 5.76, 11.9, 1.15, [
@@ -402,7 +403,7 @@ def build():
     # P10: Scene C - 刘晟言
     # =========================================================================
     s10 = prs.slides.add_slide(blank)
-    add_header(s10, "场景 C（骑行头盔小目标）：消融与全天候升级（刘晟言）", "项目成果", 10)
+    add_header(s10, "场景 C（骑行头盔小目标）：消融与全天候升级", "项目成果", 10)
     add_img_fit(s10, CHARTS / "05_scene_c_helmet_ablation.png", 0.50, 0.88, 12.33, 4.68)
     add_rect(s10, 0.55, 5.68, 12.23, 1.28, C_SOFT_TEAL, C_TEAL, 0.9, rounded=True)
     add_bullets(s10, 0.72, 5.76, 11.9, 1.15, [
@@ -415,7 +416,7 @@ def build():
     # P11: Scene Night - 蔡阳
     # =========================================================================
     s11 = prs.slides.add_slide(blank)
-    add_header(s11, "场景 Night（夜间低照度）：训推对齐消融实证（蔡阳）", "项目成果", 11)
+    add_header(s11, "场景 Night（夜间低照度）：训推对齐消融实证", "项目成果", 11)
     add_img_fit(s11, CHARTS / "06_scene_night_ablation.png", 0.50, 0.90, 12.33, 4.65)
     add_rect(s11, 0.55, 5.68, 12.23, 1.28, C_WHITE, C_PURPLE, 0.9, rounded=True)
     add_bullets(s11, 0.72, 5.76, 11.9, 1.15, [
@@ -428,7 +429,7 @@ def build():
     # P12: Night Visual A/B Comparison (Both Elevator & Riding!)
     # =========================================================================
     s12 = prs.slides.add_slide(blank)
-    add_header(s12, "夜间增强实景 A/B 可视化对比（蔡阳 & 刘晟言）", "可视化成果", 12)
+    add_header(s12, "夜间增强实景 A/B 可视化对比", "可视化成果", 12)
 
     add_rect(s12, 0.55, 0.92, 12.23, 2.95, C_WHITE, C_BLUE, 1.0, rounded=True)
     add_img_fit(s12, ROOT / "members/m6_deploy/report/cmp_night_vs_day_01.jpg", 0.65, 0.98, 12.03, 2.52)
@@ -446,7 +447,7 @@ def build():
     # P13: Stage-2 Verification & Double Riding - 张栗豆
     # =========================================================================
     s13 = prs.slides.add_slide(blank)
-    add_header(s13, "二级复核、零样本双载与空间过滤（张栗豆）", "核心机制", 13)
+    add_header(s13, "二级复核、零样本双载与空间过滤", "核心机制", 13)
     add_img_fit(s13, CHARTS / "07_stage2_verify_cls.png", 0.50, 0.88, 8.20, 3.65)
     add_rect(s13, 8.85, 0.93, 3.93, 3.55, C_WHITE, C_BORDER, 1.0, rounded=True)
     add_text(s13, 9.02, 1.06, 3.6, 0.35, "三大插件与工程防线", size=13.2, bold=True, color=C_NAVY)
@@ -527,13 +528,11 @@ def build():
     s16 = prs.slides.add_slide(blank)
     set_bg(s16, C_NAVY)
     add_rect(s16, 0, 0, 13.333, 0.12, C_TEAL)
-    add_text(s16, 0.8, 1.55, 11.73, 0.50, "柒思妙想战队  ·  马毓悦 · 刘晟言 · 荆创鑫 · 张栗豆 · 安国栋 · 蔡阳",
+    add_text(s16, 0.8, 1.75, 11.73, 0.50, "柒思妙想战队  ·  马毓悦 · 刘晟言 · 荆创鑫 · 张栗豆 · 安国栋 · 蔡阳",
              size=15, bold=True, color=RGBColor(147, 197, 253), align=PP_ALIGN.CENTER)
-    add_text(s16, 0.8, 2.25, 11.73, 0.88, "感谢各位老师聆听！", size=42, bold=True, color=C_WHITE, align=PP_ALIGN.CENTER)
-    add_text(s16, 0.8, 3.18, 11.73, 0.55, "欢迎批评指正 · 现场实景演示 & Q & A", size=21, bold=True,
-             color=RGBColor(94, 234, 212), align=PP_ALIGN.CENTER)
-    add_rect(s16, 1.85, 4.10, 9.63, 2.10, C_DARK, C_TEAL, 1.2, rounded=True)
-    add_text(s16, 2.05, 4.26, 9.23, 1.78,
+    add_text(s16, 0.8, 2.48, 11.73, 0.88, "感谢各位老师聆听！", size=42, bold=True, color=C_WHITE, align=PP_ALIGN.CENTER)
+    add_rect(s16, 1.85, 3.85, 9.63, 2.10, C_DARK, C_TEAL, 1.2, rounded=True)
+    add_text(s16, 2.05, 4.01, 9.23, 1.78,
              f"Gitee 仓库地址：{REPO_URL}\n"
              "一键启动：pip install -r requirements.txt  &&  python server.py\n"
              "启动后终端自动打印本机与局域网 HTTP 控制台（:5000）及 HTTPS 摄像头（:5443）地址\n"

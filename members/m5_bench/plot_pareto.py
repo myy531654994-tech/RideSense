@@ -5,7 +5,7 @@
   - map_comparison.png           : 五代 YOLO mAP@0.5 / mAP@0.5:0.95 对比柱状图
   - fps_comparison.png           : PyTorch vs ONNX FP16 GPU FPS 对比图（含 30 FPS 达标线）
   - params_comparison.png        : 参数量（M）与 GFLOPs@640 对比图
-  - ppt_model_selection.png      : 宽屏双栏 PPT 专用图（左：帕累托前沿；右：YOLO26n vs YOLO26s 多维选型依据）
+  - ppt_model_selection.png      : 宽屏双栏 PPT 专用图（左：帕累托前沿；右：YOLO26s 胜 YOLOv5s & 胜 YOLO26n 多维选型依据）
 """
 
 from __future__ import annotations
@@ -172,11 +172,13 @@ def draw_pareto_on_ax(ax: Any, pts: list[dict[str, Any]], title: str, show_subti
         elif p["raw"] == "yolo26s":
             role = " [主力推荐 · P第一]"
         txt = f"{p['name']}{role}\n{p['map50']:.2f}% · {p['latency']:.2f}ms ({p['params']:.1f}M)"
+        if p["raw"] == "yolo26s":
+            txt = f"{p['name']}{role}\n{p['map50']:.2f}% · {p['latency']:.2f}ms | 50-95:{p['map50_95']:.1f}%"
 
         manual_offsets = {
             "yolov5su": (16, -24, "left", "top"),
             "yolo26n": (18, 16, "left", "bottom"),
-            "yolo26s": (18, 14, "left", "bottom"),
+            "yolo26s": (10, 18, "center", "bottom"),
             "yolov10s": (14, -22, "left", "top"),
             "yolo12s": (-16, -22, "right", "top"),
         }
@@ -306,53 +308,102 @@ def draw_params_bar(pts: list[dict[str, Any]], subtitle: str) -> None:
 
 
 def draw_ppt_dual_panel(pts: list[dict[str, Any]], subtitle: str) -> None:
-    """宽屏双栏 PPT 专用图：左=五代 YOLO 帕累托前沿；右=YOLO26n vs YOLO26s 全场景选型实证。"""
+    """宽屏双栏 PPT 专用图：左=五代 YOLO 帕累托前沿；右=YOLO26s 胜 YOLOv5s（左区）与胜 YOLO26n（右区）选型实证。"""
     by_raw = {p["raw"]: p for p in pts}
-    fig, (axL, axR) = plt.subplots(1, 2, figsize=(15.6, 6.0), dpi=300, gridspec_kw={"width_ratios": [1.15, 1.02]})
+    fig, (axL, axR) = plt.subplots(1, 2, figsize=(15.6, 6.0), dpi=300, gridspec_kw={"width_ratios": [1.10, 1.12]})
     fig.patch.set_facecolor("#ffffff")
 
     short_sub = f"{pts[0]['hardware']} · {pts[0]['imgsz']}px · {pts[0]['epochs']} ep · ONNX {pts[0]['precision']}"
     draw_pareto_on_ax(axL, pts, "（左）五代 YOLO 帕累托前沿：精度 vs 延迟", short_sub)
 
+    p_v5 = by_raw.get("yolov5su")
     p_n = by_raw.get("yolo26n")
     p_s = by_raw.get("yolo26s")
-    if p_n and p_s:
+    if p_v5 and p_n and p_s:
         cats = [
-            "电梯横评\nmAP@0.5",
-            "电梯横评\nPrecision",
             "电梯横评\nmAP@50-95",
+            "电梯横评\nPrecision",
+            "电梯横评\nRecall",
             "明火实测\nmAP@0.5*",
             "明火负样本\n不误报率*",
         ]
-        # 电梯横评全部来自同一批 30ep 公平实验；明火两项来自项目 m3 实测（旧 26n 25ep vs 现役无泄漏 B2_v3_s 26s 75ep，+verify_roi 误报 29/80→1/80）
-        vals_n = [p_n["map50"], p_n["prec_pct"], p_n["map50_95"], 49.40, 63.75]
-        vals_s = [p_s["map50"], p_s["prec_pct"], p_s["map50_95"], 77.46, 98.75]
-        x = np.arange(len(cats))
-        w = 0.36
-        bn = axR.bar(x - w / 2, vals_n, w, label=f"YOLO26n (2.5M · {p_n['onnx_fps']:.0f} FPS)", color="#0d9488", alpha=0.9)
-        bs = axR.bar(x + w / 2, vals_s, w, label=f"YOLO26s (9.9M · {p_s['onnx_fps']:.0f} FPS)", color="#2563eb", alpha=0.95)
-        for b in bn:
+        # 左区 (x=0,1,2)：同口径 scene_a 30ep 三柱对比（v5s / 26n / 26s）
+        x_left = np.array([0.0, 1.0, 2.0])
+        w3 = 0.25
+        v5_left = [p_v5["map50_95"], p_v5["prec_pct"], p_v5["recall_pct"]]
+        n_left = [p_n["map50_95"], p_n["prec_pct"], p_n["recall_pct"]]
+        s_left = [p_s["map50_95"], p_s["prec_pct"], p_s["recall_pct"]]
+
+        # 右区 (x=3,4)：复杂明火实测两柱对比（旧 26n 25ep vs 现役 B2_v3_s 26s 75ep + verify_roi）
+        x_right = np.array([3.0, 4.0])
+        w2 = 0.30
+        n_right = [49.40, 63.75]
+        s_right = [77.46, 98.75]
+
+        bv5 = axR.bar(x_left - w3, v5_left, w3,
+                      label=f"YOLOv5s ({p_v5['gflops']:.1f}G · {p_v5['onnx_fps']:.0f} FPS)",
+                      color="#64748b", alpha=0.90)
+        bn_l = axR.bar(x_left, n_left, w3,
+                       label=f"YOLO26n ({p_n['gflops']:.1f}G · {p_n['onnx_fps']:.0f} FPS)",
+                       color="#0d9488", alpha=0.90)
+        bs_l = axR.bar(x_left + w3, s_left, w3,
+                       label=f"YOLO26s ({p_s['gflops']:.1f}G · {p_s['onnx_fps']:.0f} FPS)",
+                       color="#2563eb", alpha=0.95)
+
+        bn_r = axR.bar(x_right - w2 / 2, n_right, w2, color="#0d9488", alpha=0.90)
+        bs_r = axR.bar(x_right + w2 / 2, s_right, w2, color="#2563eb", alpha=0.95)
+
+        # 左区标注（单行紧凑防碰撞，26s 显示相对 YOLOv5s 增量）
+        for b in bv5:
             h = b.get_height()
-            axR.text(b.get_x() + b.get_width() / 2 - 0.025, h + 1.3, f"{h:.1f}%", ha="center", va="bottom", fontsize=7.6, color="#0f766e", fontweight="bold")
-        for b, vn, vs in zip(bs, vals_n, vals_s):
+            axR.text(b.get_x() + b.get_width() / 2 - 0.015, h + 1.4, f"{h:.1f}",
+                     ha="center", va="bottom", fontsize=7.0, color="#475569", fontweight="bold")
+        for b in bn_l:
+            h = b.get_height()
+            axR.text(b.get_x() + b.get_width() / 2 - 0.02, h + 1.4, f"{h:.1f}",
+                     ha="center", va="bottom", fontsize=7.0, color="#0f766e", fontweight="bold")
+        for b, vv5, vs in zip(bs_l, v5_left, s_left):
+            h = b.get_height()
+            diff = vs - vv5
+            sign = "+" if diff >= 0 else ""
+            axR.text(b.get_x() + b.get_width() / 2 + 0.045, h + 1.4, f"{h:.1f}%\n({sign}{diff:.1f})",
+                     ha="center", va="bottom", fontsize=6.9, color="#1d4ed8", fontweight="bold")
+
+        # 右区标注（26s 显示相对 26n 增量）
+        for b in bn_r:
+            h = b.get_height()
+            axR.text(b.get_x() + b.get_width() / 2, h + 1.4, f"{h:.1f}%",
+                     ha="center", va="bottom", fontsize=7.5, color="#0f766e", fontweight="bold")
+        for b, vn, vs in zip(bs_r, n_right, s_right):
             h = b.get_height()
             diff = vs - vn
             sign = "+" if diff >= 0 else ""
-            axR.text(b.get_x() + b.get_width() / 2 + 0.035, h + 1.3, f"{h:.1f}%\n({sign}{diff:.1f})", ha="center", va="bottom", fontsize=7.4, color="#1d4ed8", fontweight="bold")
-        axR.set_xticks(x)
+            axR.text(b.get_x() + b.get_width() / 2, h + 1.4, f"{h:.1f}%\n({sign}{diff:.1f})",
+                     ha="center", va="bottom", fontsize=7.4, color="#1d4ed8", fontweight="bold")
+
+        # 分区虚线与顶部胶囊标签
+        axR.axvline(2.5, color="#cbd5e1", linestyle=":", linewidth=1.3, zorder=1)
+        axR.text(1.0, 114.5, "同口径电梯横评：26s 三项全面胜 v5s",
+                 ha="center", va="center", fontsize=8.0, fontweight="bold", color="#1e3a8a",
+                 bbox=dict(boxstyle="round,pad=0.28", facecolor="#eff6ff", edgecolor="#93c5fd", linewidth=0.9))
+        axR.text(3.5, 114.5, "复杂明火：26s 胜 26n",
+                 ha="center", va="center", fontsize=8.0, fontweight="bold", color="#0f766e",
+                 bbox=dict(boxstyle="round,pad=0.28", facecolor="#f0fdfa", edgecolor="#5eead4", linewidth=0.9))
+
+        axR.set_xticks(np.arange(len(cats)))
         axR.set_xticklabels(cats, fontsize=8.8, fontweight="bold")
-        axR.set_ylim(0, 120)
+        axR.set_ylim(0, 124)
         axR.set_ylabel("指标百分比（%）  ↑ 越高越好", fontsize=10.5, fontweight="bold", color="#1e293b")
-        axR.set_title("（右）为什么主力检测选 YOLO26s？\n精确率与复杂安全场景显著更稳，且远超 30 FPS", fontsize=11.6, fontweight="bold", color="#0f172a", pad=28)
+        axR.set_title("（右）为什么主力检测选 YOLO26s？\n定位/P/R 全面胜 YOLOv5s，复杂明火显著胜 YOLO26n", fontsize=11.4, fontweight="bold", color="#0f172a", pad=28)
         style_axes(axR, grid_axis="y")
-        axR.legend(loc="lower center", bbox_to_anchor=(0.5, 1.005), ncol=2, frameon=False, fontsize=8.8)
+        axR.legend(loc="lower center", bbox_to_anchor=(0.5, 1.005), ncol=3, frameon=False, fontsize=8.2, columnspacing=1.0)
         axR.text(
             0.0, -0.17,
-            "* 注：明火取自本项目 m3 实测：旧 YOLO26n 25轮（mAP 49.4%, 负样本误报 29/80）vs 现役 B2_v3_s YOLO26s 75轮无泄漏重训（mAP 77.5%, 80无泄漏纯负+二级复核仅误报 1/80）。",
-            transform=axR.transAxes, ha="left", va="top", fontsize=7.3, color="#64748b",
+            "* 前3项括号为 YOLO26s 相对 YOLOv5s 增量（左图已示 mAP@0.5）；后2项为 m3 明火实测：旧 26n 25轮 vs 现役 B2_v3_s 26s 75轮（+verify_roi 误报 29/80→1/80）。",
+            transform=axR.transAxes, ha="left", va="top", fontsize=7.2, color="#64748b",
         )
 
-    plt.tight_layout(w_pad=3.2)
+    plt.tight_layout(w_pad=3.0)
     save_fig(fig, [REPORT_DIR / "ppt_model_selection.png"])
 
 
