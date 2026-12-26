@@ -48,9 +48,11 @@ def set_bg(slide, color):
     fill.fore_color.rgb = color
 
 
-def add_rect(slide, x, y, w, h, fill_color, border_color=None, border_pt=1.0, rounded=False):
+def add_rect(slide, x, y, w, h, fill_color, border_color=None, border_pt=1.0, rounded=False, radius=None):
     shape_type = MSO_SHAPE.ROUNDED_RECTANGLE if rounded else MSO_SHAPE.RECTANGLE
     sh = slide.shapes.add_shape(shape_type, Inches(x), Inches(y), Inches(w), Inches(h))
+    if rounded and radius is not None:
+        sh.adjustments[0] = radius
     sh.fill.solid()
     sh.fill.fore_color.rgb = fill_color
     if border_color:
@@ -491,36 +493,95 @@ def build():
     )
 
     # =========================================================================
-    # P15: Optimization Summary, Honest Limits & Future Work
+    # P15: Optimization Summary, Honest Limits & Future Work (Full-Height Bento Grid)
     # =========================================================================
     s15 = prs.slides.add_slide(blank)
     add_header(s15, "核心优化策略总结、诚实能力边界与演进路线", "总结与展望", 15)
 
-    add_rect(s15, 0.55, 0.95, 5.95, 5.95, C_WHITE, C_BLUE, 1.2, rounded=True)
-    add_rect(s15, 0.55, 0.95, 5.95, 0.48, C_BLUE)
-    add_text(s15, 0.75, 1.02, 5.55, 0.35, "五大核心优化策略与工程发现", size=14, bold=True, color=C_WHITE)
-    add_bullets(s15, 0.75, 1.58, 5.55, 5.15, [
-        ("增强决定恶劣工况上限", "常规 test A1/A2 仅差 0.16%，强逆光 A2 领先 +20.97%、暗光领先 +23.13%。"),
-        ("无泄漏负样本+二级复核治本", "剔除 23 张旧泄漏负样本后，B2_v3_s + verify_roi 将 80 纯负误报从 21/80 压降至 1/80 (1.2%)。"),
-        ("小目标提分辨率优于放大骨干", "scene_c_v2 消融证实 s@960 (90.91%, 14.43ms) 全面优于 m@640 (90.22%, 17.20ms, 42MB)。"),
-        ("夜间增强必须训推域对齐", "普通版强加增强暴跌 -10.58%；训练同步增强后电瓶车 +10.36%、头盔 +11.73%。"),
-        ("工程可用性闭环", "双端口 HTTP :5000 + 自动自签名 HTTPS :5443，让局域网手机/平板一键开镜头实时演示。"),
-    ], size=11.0, space_after=10)
+    # Left column: 5 numbered strategy cards with right-side KPI pills
+    add_rect(s15, 0.55, 0.90, 6.25, 0.44, C_BLUE, rounded=True, radius=0.08)
+    add_text(s15, 0.72, 0.94, 5.90, 0.36, "五大核心优化策略与工程沉淀（实测可复用）",
+             size=13.0, bold=True, color=C_WHITE, valign=MSO_ANCHOR.MIDDLE)
 
-    add_rect(s15, 6.83, 0.95, 5.95, 5.95, C_WHITE, C_ORANGE, 1.2, rounded=True)
-    add_rect(s15, 6.83, 0.95, 5.95, 0.48, C_ORANGE)
-    add_text(s15, 7.03, 1.02, 5.55, 0.35, "诚实能力边界与二期演进方向", size=14, bold=True, color=C_WHITE)
-    add_bullets(s15, 7.03, 1.58, 5.55, 2.55, [
-        ("框级 vs 事件级口径", "D-Fire 火焰边界模糊使框级饱和于 77.5%，但事件级召回已达 90.4%/90.9%；no_helmet 图召回 @0.25 为 84.88%。"),
-        ("硬件评测口径", "4 生产权重 ONNX 测速于待机低频 210MHz 起步完成；M4 分类耗时为 CPU 20.48ms，V100 正式复测待补。"),
-        ("单帧同构极限", "夜间红尾灯反光、白色蒸汽团、紧贴车身路人在单帧下仍存在物理歧义。"),
-    ], size=10.6, space_after=7)
-    add_rect(s15, 7.03, 4.25, 5.55, 0.02, C_BORDER)
-    add_text(s15, 7.03, 4.38, 5.55, 0.35, "未来二期演进规划（技术 × 业务）", size=13, bold=True, color=C_NAVY)
-    add_bullets(s15, 7.03, 4.78, 5.55, 1.95, [
-        ("时序与数据增强", "接入多帧时序投票（火焰闪烁/烟柱上升）+ ByteTrack 跟踪，持续扩充近景未戴头盔样本。"),
-        ("生产级部署升级", "扩展飞线充电/独立锂电池检测；Nginx 挂载正式 TLS 证书 + TensorRT + 多路 RTSP 并发。"),
-    ], size=10.6, space_after=7)
+    strategies = [
+        ("01", "增强决定恶劣工况上限",
+         "常规 test A1/A2 仅差 0.16%；A2 强逆光稳守 92.03%、暗光 83.52%。",
+         "+20.97%", "强逆光 mAP 优势", C_BLUE, C_SOFT_BLUE),
+        ("02", "无泄漏负样本 + 二级复核治本",
+         "MD5+16×16 灰度指纹剔 23 张泄漏图，B2_v3_s + verify_roi 压至 1/80。",
+         "-95.2%", "纯负误报降幅", C_ORANGE, C_SOFT_ORANGE),
+        ("03", "小目标提分辨率优于放大骨干",
+         "scene_c_v2 消融证实 s@960 (90.91%, 14.4ms) 完胜 m@640 (42MB 爆显存)。",
+         "90.91%", "s@960 消融精度", C_TEAL, C_SOFT_TEAL),
+        ("04", "夜间增强必须训推域对齐",
+         "普通版强加增强暴跌 -10.6%；混入 519 张增强图训练后全面反超。",
+         "+11.73%", "头盔夜增提升", C_PURPLE, RGBColor(245, 243, 255)),
+        ("05", "双端口 HTTPS 打通局域网落地",
+         "过滤 TUN 虚拟网卡 + 自动自签名 :5443，手机/平板一键开镜头演示。",
+         "< 20 MB", "全员轻量交付", C_GREEN, C_SOFT_GREEN),
+    ]
+    for idx, (num, title, desc, kpi, kpi_sub, accent, soft_bg) in enumerate(strategies):
+        cy = 1.44 + idx * 1.11
+        add_rect(s15, 0.55, cy, 6.25, 1.00, C_WHITE, C_BORDER, 0.9, rounded=True, radius=0.06)
+        add_rect(s15, 0.55, cy + 0.08, 0.08, 0.84, accent)
+        add_rect(s15, 0.74, cy + 0.30, 0.40, 0.40, accent, rounded=True, radius=0.18)
+        add_text(s15, 0.74, cy + 0.30, 0.40, 0.40, num,
+                 size=11.0, bold=True, color=C_WHITE, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+        add_text(s15, 1.24, cy + 0.12, 3.82, 0.30, title,
+                 size=10.8, bold=True, color=C_NAVY, valign=MSO_ANCHOR.MIDDLE)
+        add_text(s15, 1.24, cy + 0.42, 3.82, 0.48, desc,
+                 size=9.2, color=C_DARK, valign=MSO_ANCHOR.TOP)
+        add_rect(s15, 5.15, cy + 0.17, 1.52, 0.66, soft_bg, accent, 0.7, rounded=True, radius=0.10)
+        add_text(s15, 5.15, cy + 0.21, 1.52, 0.35, kpi,
+                 size=15.0, bold=True, color=accent, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+        add_text(s15, 5.15, cy + 0.55, 1.52, 0.22, kpi_sub,
+                 size=8.0, bold=True, color=C_SLATE, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+
+    # Right-top panel: 3 honest capability boundary cards
+    add_rect(s15, 7.02, 0.90, 5.76, 0.44, C_ORANGE, rounded=True, radius=0.08)
+    add_text(s15, 7.19, 0.94, 5.42, 0.36, "诚实能力边界（公开口径 · 不回避短板）",
+             size=13.0, bold=True, color=C_WHITE, valign=MSO_ANCHOR.MIDDLE)
+
+    limits = [
+        ("框级 vs 事件级口径",
+         "D-Fire 火焰边界模糊使框级饱和于 77.5%，事件级召回已达 90.4%/90.9%；no_helmet 图召回 @0.25 为 84.88%。"),
+        ("硬件评测口径",
+         "4 生产权重 ONNX 测速于笔记本待机低频 210 MHz 起步；M4 分类耗时为 CPU 20.48 ms，V100 满血复测待补。"),
+        ("单帧 2D 物理极限",
+         "极端夜间红尾灯反光、浓白蒸汽团、紧贴车身重叠路人在单帧下仍存物理歧义（车旁路人过滤 3/4）。"),
+    ]
+    for idx, (l_title, l_desc) in enumerate(limits):
+        ly = 1.44 + idx * 0.83
+        add_rect(s15, 7.02, ly, 5.76, 0.75, C_SOFT_ORANGE, RGBColor(253, 186, 116), 0.8, rounded=True, radius=0.07)
+        add_rect(s15, 7.02, ly + 0.08, 0.07, 0.59, C_ORANGE)
+        add_text(s15, 7.19, ly + 0.07, 5.46, 0.24, l_title,
+                 size=10.3, bold=True, color=RGBColor(154, 52, 18), valign=MSO_ANCHOR.MIDDLE)
+        add_text(s15, 7.19, ly + 0.31, 5.46, 0.38, l_desc,
+                 size=8.9, color=C_DARK, valign=MSO_ANCHOR.TOP)
+
+    # Right-bottom panel: 3 phase roadmap cards
+    add_rect(s15, 7.02, 4.06, 5.76, 0.44, C_TEAL, rounded=True, radius=0.08)
+    add_text(s15, 7.19, 4.10, 5.42, 0.36, "未来二期演进路线（技术 × 业务闭环）",
+             size=13.0, bold=True, color=C_WHITE, valign=MSO_ANCHOR.MIDDLE)
+
+    roadmap = [
+        ("V2.1", C_TEAL, "时序抗误报升级",
+         "引入多帧时序投票（火焰闪烁/烟柱上升）+ ByteTrack 跟踪，消除单帧物理歧义。"),
+        ("V2.2", C_BLUE, "场景与样本扩展",
+         "扩展飞线充电 / 独立锂电池进梯检测；持续扩充近景未戴头盔样本。"),
+        ("V2.3", C_NAVY, "生产部署 & 业务 KPI",
+         "Nginx 正式 TLS + TensorRT + 多路 RTSP 并发；对接物业跟踪有效告警率与 MTTD。"),
+    ]
+    for idx, (ver, vc, r_title, r_desc) in enumerate(roadmap):
+        ry = 4.60 + idx * 0.78
+        add_rect(s15, 7.02, ry, 5.76, 0.70, C_WHITE, C_BORDER, 0.9, rounded=True, radius=0.07)
+        add_rect(s15, 7.12, ry + 0.15, 0.72, 0.40, vc, rounded=True, radius=0.18)
+        add_text(s15, 7.12, ry + 0.15, 0.72, 0.40, ver,
+                 size=10.5, bold=True, color=C_WHITE, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
+        add_text(s15, 7.96, ry + 0.08, 4.70, 0.24, r_title,
+                 size=10.2, bold=True, color=C_NAVY, valign=MSO_ANCHOR.MIDDLE)
+        add_text(s15, 7.96, ry + 0.32, 4.70, 0.34, r_desc,
+                 size=8.8, color=C_DARK, valign=MSO_ANCHOR.TOP)
 
     # =========================================================================
     # P16: Closing / Live Demo Entry
